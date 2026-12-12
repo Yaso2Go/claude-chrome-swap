@@ -59,7 +59,9 @@ ccswap                   # the interactive screen
 
 The first time an account is used, the profile has no saved sign-in for it yet: sign in to
 **claude.ai and to the extension, once**. Both are captured the next time you switch away,
-and from then on switching is automatic.
+and from then on switching is automatic. To make that one sign-in quick, the browser reopens
+with the claude.ai sign-in page already open in that profile (`ccswap config set open_sign_in
+false` turns this off).
 
 Everything it does:
 
@@ -75,7 +77,7 @@ Everything it does:
 | `ccswap browsers` | Detected browsers and their profiles that have the extension |
 | `ccswap forget <account>` | Delete the saved sign-ins of an account |
 | `ccswap pause` / `resume` | Stop / start following account changes |
-| `ccswap config [set KEY VALUE]` | `grace_seconds`, `prompt`, `browser`, `poll_seconds`, `restore_session`, `restart_on_timeout` |
+| `ccswap config [set KEY VALUE]` | `grace_seconds`, `prompt`, `browser`, `poll_seconds`, `restore_session`, `open_sign_in`, `restart_on_timeout` |
 | `ccswap service install\|uninstall\|status\|logs` | Background service |
 | `ccswap doctor` | Check that everything is set up |
 

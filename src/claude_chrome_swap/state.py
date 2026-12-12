@@ -21,9 +21,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "browser": "auto",
     "poll_seconds": 3,
     "restore_session": True,
+    "open_sign_in": True,  # open claude.ai/login in a profile whose account has no saved sign-in
     "restart_on_timeout": False,  # an unanswered prompt restarts the browser (default: asks later)
 }
-_BOOLS = {"prompt", "restore_session", "restart_on_timeout"}
+_BOOLS = {"prompt", "restore_session", "open_sign_in", "restart_on_timeout"}
 _INTS = {"grace_seconds", "poll_seconds"}
 
 

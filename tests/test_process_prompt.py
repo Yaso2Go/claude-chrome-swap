@@ -8,6 +8,7 @@ import pytest
 
 from claude_chrome_swap.browsers import SPEC_BY_ID, Browser
 from claude_chrome_swap.process import (
+    SIGN_IN_URL,
     SystemController,
     match_main_process,
     parse_singleton_lock,
@@ -570,3 +571,21 @@ def test_macos_second_profile_opens_a_new_instance(tmp_path: Path):
     ctl.launch(browser(tmp_path), ["Default", "Profile 1"])
     assert spawned[0][:3] == ["open", "-a", "Google Chrome"]
     assert spawned[1][:4] == ["open", "-n", "-a", "Google Chrome"]
+
+
+def test_launch_opens_the_sign_in_page_in_the_profiles_that_need_it(tmp_path: Path):
+    spawned: list = []
+    clock = Clock()
+    env = {"CCSWAP_BROWSER_BIN": "/bin/chrome"}
+    ctl = SystemController("linux", env, spawner=spawned.append, sleep=clock.sleep, clock=clock.now)
+    ctl.launch(browser(tmp_path), ["Default", "Profile 1"], sign_in=["Profile 1"])
+    assert SIGN_IN_URL not in spawned[0]
+    assert spawned[1][-1] == SIGN_IN_URL and "--profile-directory=Profile 1" in spawned[1]
+
+
+def test_macos_open_passes_the_sign_in_page_as_an_argument(tmp_path: Path):
+    spawned: list = []
+    ctl = SystemController("macos", {}, spawner=spawned.append)
+    ctl.launch(browser(tmp_path), ["Default"], sign_in=["Default"])
+    assert spawned[0][:3] == ["open", "-a", "Google Chrome"]
+    assert spawned[0][-1] == SIGN_IN_URL

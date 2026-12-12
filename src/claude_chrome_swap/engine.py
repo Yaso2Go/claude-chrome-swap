@@ -574,15 +574,30 @@ class Engine:
         """Relaunch after we closed it. Returns an error message or None."""
         if self.process.main_pid(browser) is not None:
             return None  # the user (or the browser itself) already brought it back
-        self.reporter.step(f"Reopening {browser.name}")
+        sign_in = self._needs_sign_in(state, browser, profiles)
+        page = " on the claude.ai sign-in page" if sign_in else ""
+        self.reporter.step(f"Reopening {browser.name}{page}")
         try:
-            self.process.launch(browser, profiles, bool(state.config.get("restore_session", True)))
+            self.process.launch(
+                browser, profiles, bool(state.config.get("restore_session", True)), sign_in
+            )
         except OSError as exc:  # FileNotFoundError is an OSError
             reason = describe_os_error(exc)
             self.log.warning("could not relaunch: %s", reason)
             return f"could not reopen {browser.name}: {reason}"
         self.log.info("%s restarted with the last session restored", browser.name)
         return None
+
+    def _needs_sign_in(self, state: State, browser: Browser, profiles: list[str]) -> list[str]:
+        """Profiles now held by an account with no saved sign-in (they open the sign-in page)."""
+        if not state.config.get("open_sign_in", True):
+            return []
+        out = []
+        for prof in profiles:
+            held = state.holds.get(ref(browser.id, prof))
+            if held and not self.snapshots.has(browser.id, prof, held):
+                out.append(prof)
+        return out
 
     # ------------------------------------------------------------ forget
     def forget(self, account_uuid: str) -> int:

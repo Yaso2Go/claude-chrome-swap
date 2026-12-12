@@ -851,3 +851,28 @@ def test_progress_names_accounts_cswap_knows(world: World, monkeypatch):
     world.active(UUID_B, "b@example.com")
     world.engine.sync()
     assert world.store.load().emails[UUID_A] == "a@example.com"
+
+
+def test_reopen_opens_the_sign_in_page_only_for_an_account_without_a_saved_sign_in(world: World):
+    world.profile("Default", UUID_A, "tok-A")
+    world.manage("Default")
+    world.proc.running = True
+    world.active(UUID_B)
+    assert world.engine.sync().status is Status.SWITCHED
+    assert world.proc.sign_in == ["Default"]  # B has never signed in here
+    make_store(world.ud, "Default", UUID_B, "tok-B")  # the user signs in as B
+    world.active(UUID_A)
+    world.engine.sync()
+    assert world.proc.sign_in == []  # A's sign-in was saved and is restored
+
+
+def test_sign_in_page_can_be_turned_off(world: World):
+    world.profile("Default", UUID_A, "tok-A")
+    world.manage("Default")
+    st = world.store.load()
+    st.config["open_sign_in"] = False
+    world.store.save(st)
+    world.proc.running = True
+    world.active(UUID_B)
+    world.engine.sync()
+    assert world.proc.calls[-1][0] == "launch" and world.proc.sign_in == []
