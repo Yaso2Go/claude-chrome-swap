@@ -457,10 +457,13 @@ def test_launch_macos_fallback_keeps_the_profile_flags(tmp_path: Path):
 def test_find_executable_macos_checks_user_applications(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    import claude_chrome_swap.browsers as browsers_mod
     from claude_chrome_swap.browsers import find_executable
     from tests.helpers import set_home
 
     set_home(monkeypatch, tmp_path)
+    # a CI runner may have Chrome in /Applications: look only at the user's folder here
+    monkeypatch.setattr(browsers_mod, "MAC_SYSTEM_APPS", tmp_path / "no-system-apps")
     exe = tmp_path / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     exe.parent.mkdir(parents=True)
     exe.write_text("")

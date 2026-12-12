@@ -187,6 +187,9 @@ def detect_browsers(
     return found
 
 
+MAC_SYSTEM_APPS = Path("/Applications")  # module-level so tests can point it elsewhere
+
+
 def find_executable(
     browser: Browser,
     os_name: str | None = None,
@@ -206,7 +209,7 @@ def find_executable(
                 return str(Path(root) / Path(*spec.win_install))
         return shutil.which(spec.win_exe)
     if os_name == "macos":
-        for apps in (Path("/Applications"), Path.home() / "Applications"):
+        for apps in (MAC_SYSTEM_APPS, Path.home() / "Applications"):
             app = apps / f"{spec.mac_app}.app" / "Contents" / "MacOS" / spec.mac_app
             if app.is_file():
                 return str(app)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -140,7 +141,8 @@ def test_json_roundtrip_is_private_and_holds_no_plaintext(tmp_path: Path):
     cs = ck.read_claude(db)
     cs.save(tmp_path)
     f = tmp_path / ck.COOKIE_FILE
-    assert f.stat().st_mode & 0o077 == 0
+    if sys.platform != "win32":  # POSIX mode bits; Windows relies on the profile's ACLs
+        assert f.stat().st_mode & 0o077 == 0
     assert json.loads(f.read_text())["version"] == 1
     again = ck.CookieSet.load(tmp_path)
     assert again is not None and again.rows == cs.rows
