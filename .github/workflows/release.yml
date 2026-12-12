@@ -1,0 +1,68 @@
+name: Release
+
+# Builds the sdist and wheel when a version tag is pushed, attaches them to a GitHub
+# release and publishes to PyPI with trusted publishing (no API token stored).
+#
+# OWNER SETUP REQUIRED before the PyPI step can work, once:
+#   1. Create the project on https://pypi.org (or add a "pending publisher").
+#   2. PyPI > Your projects > claude-chrome-swap > Publishing > Add a trusted publisher:
+#        owner: Yaso2Go   repository: claude-chrome-swap
+#        workflow: release.yml   environment: pypi
+#   3. GitHub > Settings > Environments > create an environment named "pypi"
+#      (optionally require a manual approval).
+# Until then the "publish" job fails and the build and GitHub release still succeed.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Check the tag matches the package version
+        run: |
+          version=$(python -c "import re,pathlib; print(re.search(r'__version__ = \"(.+?)\"', pathlib.Path('src/claude_chrome_swap/__init__.py').read_text()).group(1))")
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != v$version"; exit 1; }
+      - name: Build
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

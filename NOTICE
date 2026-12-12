@@ -1,0 +1,21 @@
+claude-chrome-swap (ccswap)
+Copyright (c) 2026 Yassin Rakha, MIT License (see LICENSE).
+
+Third-party notice
+
+claude-swap (cswap) by realiti4, https://github.com/realiti4/claude-swap
+Copyright (c) 2026 Onur Cetinkol, MIT License.
+
+ccswap is inspired by cswap and built to work alongside it. The following are
+adapted from cswap's source (each adapted spot carries an "adapted from
+claude-swap (MIT)" comment):
+
+  - the colour palette (warm terracotta accent, soft greys, calm status colours)
+    in src/claude_chrome_swap/ui/theme.py
+  - the layout of the command list (`ccswap --help`) and the account list
+  - the structure and styling of the interactive screen and its dialogs
+    in src/claude_chrome_swap/ui/tui.py and ui/tui_modals.py
+
+cswap's full licence text is reproduced at the end of the LICENSE file.
+ccswap reads only the account emails, ids and aliases from cswap's configuration;
+it never reads, copies or uses cswap's credentials.
