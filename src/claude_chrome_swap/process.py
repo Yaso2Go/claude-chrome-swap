@@ -9,7 +9,7 @@ import signal
 import socket
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
 
@@ -27,13 +27,18 @@ from claude_chrome_swap.browsers import (
 from claude_chrome_swap.runner import Runner, Spawner, run, spawn
 
 QUIT_TIMEOUT = 30.0
+SIGN_IN_URL = "https://claude.ai/login"  # opened for a profile that has to sign in once
 
 
 class ProcessController(Protocol):
     def main_pid(self, browser: Browser) -> int | None: ...
     def quit(self, browser: Browser, timeout: float = QUIT_TIMEOUT) -> bool: ...
     def launch(
-        self, browser: Browser, profiles: list[str], restore_session: bool = True
+        self,
+        browser: Browser,
+        profiles: list[str],
+        restore_session: bool = True,
+        sign_in: Collection[str] = (),
     ) -> None: ...
 
 
@@ -159,8 +164,12 @@ def launch_command(
     os_name: str,
     env: Mapping[str, str],
     restore_session: bool = True,
+    sign_in: bool = False,
 ) -> list[str] | None:
-    """argv to open ``profile`` (None when no executable is found)."""
+    """argv to open ``profile`` (None when no executable is found).
+
+    ``sign_in`` also opens the claude.ai sign-in page in it (an account with no saved sign-in).
+    """
     exe = find_executable(browser, os_name, env)
     if not exe:
         return None
@@ -171,6 +180,8 @@ def launch_command(
     cmd.append(f"--profile-directory={profile}")
     if restore_session:
         cmd.append("--restore-last-session")
+    if sign_in:
+        cmd.append(SIGN_IN_URL)
     return cmd
 
 
@@ -295,7 +306,12 @@ class SystemController:
 
     # -- launch
     def _mac_open_command(
-        self, browser: Browser, profile: str, restore_session: bool, new_instance: bool
+        self,
+        browser: Browser,
+        profile: str,
+        restore_session: bool,
+        new_instance: bool,
+        sign_in: bool = False,
     ) -> list[str]:
         """``open -a`` goes through LaunchServices (Dock, Handoff, per-app permissions)."""
         cmd = ["open", *(["-n"] if new_instance else []), "-a", browser.spec.mac_app, "--args"]
@@ -305,14 +321,23 @@ class SystemController:
         cmd.append(f"--profile-directory={profile}")
         if restore_session:
             cmd.append("--restore-last-session")
+        if sign_in:
+            cmd.append(SIGN_IN_URL)
         return cmd
 
-    def launch(self, browser: Browser, profiles: list[str], restore_session: bool = True) -> None:
+    def launch(
+        self,
+        browser: Browser,
+        profiles: list[str],
+        restore_session: bool = True,
+        sign_in: Collection[str] = (),
+    ) -> None:
         for i, profile in enumerate(profiles):
-            direct = launch_command(browser, profile, self.os, self.env, restore_session)
+            login = profile in sign_in
+            direct = launch_command(browser, profile, self.os, self.env, restore_session, login)
             if self.os == "macos" and not self.env.get("CCSWAP_BROWSER_BIN"):
                 # a second profile needs -n: without it `open` drops the args of a running app
-                opened = self._mac_open_command(browser, profile, restore_session, i > 0)
+                opened = self._mac_open_command(browser, profile, restore_session, i > 0, login)
                 try:
                     self.spawner(opened)
                 except FileNotFoundError:  # no `open` (never on a real Mac): run the binary

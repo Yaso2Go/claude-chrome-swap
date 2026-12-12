@@ -149,6 +149,7 @@ class FakeProcess:
         self.running = running
         self.quit_ok = quit_ok
         self.calls: list[tuple] = []
+        self.sign_in: list[str] = []
 
     def main_pid(self, browser) -> int | None:
         return 4242 if self.running else None
@@ -159,8 +160,9 @@ class FakeProcess:
             self.running = False
         return self.quit_ok
 
-    def launch(self, browser, profiles, restore_session: bool = True) -> None:
+    def launch(self, browser, profiles, restore_session: bool = True, sign_in=()) -> None:
         self.calls.append(("launch", browser.id, list(profiles), restore_session))
+        self.sign_in = list(sign_in)
         self.running = True
 
 
