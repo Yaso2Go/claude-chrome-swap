@@ -50,6 +50,7 @@ def test_read_active_missing_file(tmp_path: Path):
 def test_active_reader_reparses_only_on_change(tmp_path: Path):
     f = tmp_path / ".claude.json"
     f.write_text(json.dumps({"oauthAccount": {"accountUuid": UUID_A}}))
+    os.utime(f, ns=(1, 10**18))  # long ago: outside the racy window, so the cache is trusted
     reader = ActiveReader(f)
     assert reader.read()[0] == UUID_A
     calls = []
@@ -62,7 +63,7 @@ def test_active_reader_reparses_only_on_change(tmp_path: Path):
         reader.read()
         assert calls == []  # unchanged mtime/size: no re-parse
         f.write_text(json.dumps({"oauthAccount": {"accountUuid": UUID_B}}))
-        os.utime(f, ns=(1, 10**18))
+        os.utime(f, ns=(1, 10**18 + 10**9))
         assert reader.read()[0] == UUID_B
         assert len(calls) == 1
     finally:
@@ -162,3 +163,23 @@ def test_cswap_bridge_never_opens_credential_files(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(Path, "read_text", spy)
     load_cswap_accounts(tmp_path)
     assert opened == [str(tmp_path / "sequence.json")]
+
+
+def test_reader_sees_a_same_size_rewrite_within_one_timestamp_tick(tmp_path):
+    """cswap can rewrite .claude.json twice inside one mtime tick; the size stays the same."""
+    import json
+    import os
+
+    from claude_chrome_swap.accounts import ActiveReader
+
+    f = tmp_path / ".claude.json"
+    a = "11111111-1111-4111-8111-111111111111"
+    b = "22222222-2222-4222-8222-222222222222"
+    f.write_text(json.dumps({"oauthAccount": {"accountUuid": a, "emailAddress": "a@example.com"}}))
+    st = f.stat()
+    reader = ActiveReader(f)
+    assert reader.read()[0] == a
+    f.write_text(json.dumps({"oauthAccount": {"accountUuid": b, "emailAddress": "b@example.com"}}))
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))  # same tick, same size
+    assert f.stat().st_size == st.st_size
+    assert reader.read()[0] == b

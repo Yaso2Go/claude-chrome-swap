@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +42,9 @@ def read_active(claude_json: Path) -> tuple[str | None, str | None]:
     )
 
 
+RACY_WINDOW_NS = 2_000_000_000
+
+
 class ActiveReader:
     """Reads the active account, re-parsing only when the file's mtime/size changed."""
 
@@ -57,7 +61,11 @@ class ActiveReader:
             self._value = (None, None)
             return self._value
         sig = (st.st_mtime_ns, st.st_size)
-        if sig != self._sig:
+        # A rewrite inside one timestamp tick (coarse on some filesystems/Windows) with the same
+        # size (account uuids all have one length) keeps the signature: never trust the cache
+        # for a file modified moments ago (the "racy clean" rule git uses for its index).
+        recent = time.time_ns() - st.st_mtime_ns < RACY_WINDOW_NS
+        if sig != self._sig or recent:
             self._value = read_active(self.path)
             self._sig = sig
         return self._value
