@@ -5,6 +5,8 @@
 > Inspired by and built to work alongside **claude-swap (cswap)** by realiti4 — <https://github.com/realiti4/claude-swap>
 
 [![CI](https://github.com/Yaso2Go/claude-chrome-swap/actions/workflows/ci.yml/badge.svg)](https://github.com/Yaso2Go/claude-chrome-swap/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/claude-chrome-swap.svg)](https://pypi.org/project/claude-chrome-swap/)
+[![Python](https://img.shields.io/pypi/pyversions/claude-chrome-swap.svg)](https://pypi.org/project/claude-chrome-swap/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 The [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn)
@@ -38,12 +40,12 @@ Accounts:
 Python 3.10 or newer. On Linux, macOS and Windows.
 
 ```bash
-uv tool install git+https://github.com/Yaso2Go/claude-chrome-swap
+uv tool install claude-chrome-swap
 # or
-pipx install git+https://github.com/Yaso2Go/claude-chrome-swap
+pipx install claude-chrome-swap
 ```
 
-A PyPI release (`uv tool install claude-chrome-swap`) is planned.
+The latest development version: `uv tool install git+https://github.com/Yaso2Go/claude-chrome-swap`.
 
 Both `ccswap` and `claude-chrome-swap` are installed.
 
