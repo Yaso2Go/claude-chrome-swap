@@ -9,6 +9,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/claude-chrome-swap.svg)](https://pypi.org/project/claude-chrome-swap/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![Terminal recording: ccswap status, then ccswap sync quits Chrome, saves alice's sign-in, restores bob's and reopens Chrome, then status shows bob](https://raw.githubusercontent.com/Yaso2Go/claude-chrome-swap/main/docs/media/demo.gif)
+
 The [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn)
 extension only reaches Claude Code sessions that are signed in to the **same claude.ai
 account** as the extension. If you rotate Claude Code accounts with
@@ -64,6 +66,8 @@ The first time an account is used, the profile has no saved sign-in for it yet: 
 and from then on switching is automatic. To make that one sign-in quick, the browser reopens
 with the claude.ai sign-in page already open in that profile (`ccswap config set open_sign_in
 false` turns this off).
+
+![The ccswap interactive screen: accounts x profiles grid, saved sign-ins and an activity log](https://raw.githubusercontent.com/Yaso2Go/claude-chrome-swap/main/docs/media/tui.png)
 
 Everything it does:
 
@@ -252,8 +256,8 @@ Inspired by and built to work alongside
 [claude-swap (cswap)](https://github.com/realiti4/claude-swap) by **realiti4**
 (MIT licensed). The look and feel of ccswap (colours, `●` / `├ └` glyphs, the command
 list layout, the interactive screen) follows cswap's on purpose so the two feel like one
-family, and a few small snippets are adapted from it; see [LICENSE](LICENSE) and
-[NOTICE](NOTICE) for the notice that goes with them.
+family, and a few small snippets are adapted from it; [NOTICE](NOTICE) lists them and
+carries cswap's licence.
 
 Built with [Rich](https://github.com/Textualize/rich), [Textual](https://github.com/Textualize/textual)
 and [psutil](https://github.com/giampaolo/psutil).

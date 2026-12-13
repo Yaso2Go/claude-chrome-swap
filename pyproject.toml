@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Keep Claude in Chrome signed in as the same account Claude Code is using."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Yassin Rakha" }]
 keywords = ["claude", "claude-code", "chrome", "cswap", "claude-swap", "account-switching"]
@@ -64,3 +64,4 @@ warn_unused_ignores = true
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501"]
+"docs/media/*" = ["E501"]

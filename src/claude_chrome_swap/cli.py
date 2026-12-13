@@ -111,7 +111,10 @@ def cmd_status(app: App, a: argparse.Namespace) -> int:
     return 0
 
 
-def _finish(res: Any, as_json: bool = False) -> int:
+def _finish(res: Any, as_json: bool = False, reporter: Any = None) -> int:
+    close = getattr(reporter, "close", None)
+    if close is not None:
+        close()  # stop the live steps first, or the result line makes them redraw
     ok = res.status in (Status.SWITCHED, Status.UP_TO_DATE, Status.NO_ACCOUNT)
     if as_json:
         ui.out_json(
@@ -154,7 +157,7 @@ def _manual_note(app: App) -> str | None:
 
 def cmd_sync(env_app: App, a: argparse.Namespace) -> int:
     note = None if a.json else _manual_note(env_app)
-    code = _finish(env_app.engine.sync(), a.json)
+    code = _finish(env_app.engine.sync(), a.json, env_app.engine.reporter)
     if note and code == 0:
         ui.out(ui.warn_line(note))
     return code
@@ -166,7 +169,8 @@ def cmd_switch(app: App, a: argparse.Namespace) -> int:
     except AccountError as exc:
         ui.err(f"error: {exc}")
         return 2
-    return _finish(app.engine.sync(target=(acct.uuid, acct.email), force=True), a.json)
+    res = app.engine.sync(target=(acct.uuid, acct.email), force=True)
+    return _finish(res, a.json, app.engine.reporter)
 
 
 def cmd_watch(app: App, a: argparse.Namespace) -> int:
