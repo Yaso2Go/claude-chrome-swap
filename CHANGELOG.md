@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Fixed
 - `ccswap sync` / `switch` in a terminal no longer prints the finished steps twice: the live
   spinner stops before the result line.
@@ -13,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - `LICENSE` is plain MIT (GitHub now detects it); cswap's licence and the list of adapted parts
   live in `NOTICE`, which ships in the package too.
+- The README shows a demo GIF and a screenshot of the interactive screen.
 
 ## [0.1.0] - 2026-12-13
 
