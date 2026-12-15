@@ -16,19 +16,22 @@ from claude_chrome_swap.fsutil import atomic_write_text, ensure_private_dir
 from claude_chrome_swap.lock import InstanceLock
 
 DEFAULT_CONFIG: dict[str, Any] = {
-    "grace_seconds": 20,
+    "grace_seconds": 15,
     "prompt": True,
     "browser": "auto",
     "poll_seconds": 3,
     "restore_session": True,
     "open_sign_in": True,  # open claude.ai/login in a profile whose account has no saved sign-in
-    "restart_on_timeout": False,  # an unanswered prompt restarts the browser (default: asks later)
+    # an unanswered prompt switches (like cswap: no answer needed); "Not now" waits for the
+    # browser to be closed instead
+    "restart_on_timeout": True,
 }
 _BOOLS = {"prompt", "restore_session", "open_sign_in", "restart_on_timeout"}
 _INTS = {"grace_seconds", "poll_seconds"}
 
 
 LOCK_WAIT = 10.0
+STATE_VERSION = 2
 
 
 class ConfigError(ValueError):
@@ -82,7 +85,7 @@ class State:
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "version": 1,
+            "version": STATE_VERSION,
             "profiles": self.profiles,
             "holds": self.holds,
             "emails": self.emails,
@@ -100,6 +103,13 @@ class State:
         raw_cfg = data.get("config")
         if isinstance(raw_cfg, dict):
             cfg.update({k: v for k, v in raw_cfg.items() if k in DEFAULT_CONFIG})
+        version = data.get("version", 1)
+        if not isinstance(version, int) or version < 2:
+            # 0.1.x wrote every default into state.json, so its restart_on_timeout=false is
+            # the old default, not a choice: move it to the new one
+            cfg["restart_on_timeout"] = DEFAULT_CONFIG["restart_on_timeout"]
+            if cfg.get("grace_seconds") == 20:
+                cfg["grace_seconds"] = DEFAULT_CONFIG["grace_seconds"]
         profiles = data.get("profiles")
         holds = data.get("holds")
         emails = data.get("emails")

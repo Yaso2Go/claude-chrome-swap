@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+### Changed
+- Switching works like cswap's: an unanswered restart notice now switches when its countdown
+  ends (`restart_on_timeout` defaults to true, `grace_seconds` to 15). Existing installs
+  move to the new defaults once; a value set later is kept.
+- *Not now* (was *Later (10 min)*) no longer asks again every 10 minutes. ccswap switches
+  quietly the next time you close the browser.
+
+### Fixed
+- On GNOME, an unanswered notice no longer leads to a second zenity dialog. A critical
+  notification never expires there, so ccswap's own deadline counts as "unanswered".
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed

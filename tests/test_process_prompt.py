@@ -350,33 +350,36 @@ def test_prompt_command_builders():
 def test_decisions():
     assert decide_notify_send(Result(0, "later\n", "")) is Decision.LATER
     assert decide_notify_send(Result(0, "now\n", "")) is Decision.NOW
-    assert decide_notify_send(Result(0, "", "")) is Decision.LATER  # dismissed or expired
-    assert decide_notify_send(Result(0, "", ""), True) is Decision.LATER  # timeout = later
-    assert decide_notify_send(Result(0, "", ""), True, True) is Decision.NOW  # opt-in timeout
+    assert decide_notify_send(Result(0, "", "")) is Decision.LATER  # dismissed early
+    assert decide_notify_send(Result(0, "", ""), True) is Decision.NOW  # timeout = switch
+    assert decide_notify_send(Result(0, "", ""), True, False) is Decision.LATER  # opt-out
     assert decide_notify_send(Result(0, "", ""), False, True) is Decision.LATER  # dismissed
     assert decide_notify_send(Result(1, "now\n", "boom")) is Decision.LATER  # tool failure
-    assert decide_notify_send(Result(124, "", "")) is Decision.LATER  # our own timeout
+    # GNOME never expires a critical toast: our own timeout is the unanswered case
+    assert decide_notify_send(Result(124, "", "")) is Decision.NOW
+    assert decide_notify_send(Result(124, "", ""), False, False) is Decision.LATER
     assert decide_zenity(Result(1, "", "")) is Decision.LATER
     assert decide_zenity(Result(0, "", "")) is Decision.NOW
-    assert decide_zenity(Result(5, "", "")) is Decision.LATER  # timeout = later by default
-    assert decide_zenity(Result(5, "", ""), True) is Decision.NOW  # opt-in
+    assert decide_zenity(Result(5, "", "")) is Decision.NOW  # timeout = switch by default
+    assert decide_zenity(Result(5, "", ""), False) is Decision.LATER  # opt-out
     assert decide_zenity(Result(124, "", "")) is Decision.LATER
     assert decide_zenity(Result(255, "", "")) is Decision.LATER
     assert (
-        decide_osascript(Result(0, "button returned:Later (10 min), gave up:false", ""))
-        is Decision.LATER
+        decide_osascript(Result(0, "button returned:Not now, gave up:false", "")) is Decision.LATER
     )
     assert (
         decide_osascript(Result(0, "button returned:Restart now, gave up:false", ""))
         is Decision.NOW
     )
-    assert decide_osascript(Result(0, "button returned:, gave up:true", "")) is Decision.LATER
-    assert decide_osascript(Result(0, "button returned:, gave up:true", ""), True) is Decision.NOW
+    assert decide_osascript(Result(0, "button returned:, gave up:true", "")) is Decision.NOW
+    assert (
+        decide_osascript(Result(0, "button returned:, gave up:true", ""), False) is Decision.LATER
+    )
     assert decide_osascript(Result(1, "", "User canceled. (-128)")) is Decision.LATER
     assert decide_powershell(Result(0, "7\r\n", "")) is Decision.LATER
     assert decide_powershell(Result(0, "6\r\n", "")) is Decision.NOW
-    assert decide_powershell(Result(0, "-1\r\n", "")) is Decision.LATER
-    assert decide_powershell(Result(0, "-1\r\n", ""), True) is Decision.NOW
+    assert decide_powershell(Result(0, "-1\r\n", "")) is Decision.NOW  # timeout = switch
+    assert decide_powershell(Result(0, "-1\r\n", ""), False) is Decision.LATER
     assert decide_powershell(Result(1, "6", "failed")) is Decision.LATER  # tool failure
     assert decide_powershell(Result(0, "", "")) is Decision.LATER
     assert decide_powershell(Result(124, "", "")) is Decision.LATER
@@ -396,12 +399,12 @@ def test_system_prompter_per_os():
     def which_all(name):
         return f"/usr/bin/{name}"
 
-    assert SystemPrompter("macos", {}, runner("button returned:Later (10 min), gave up:false")
+    assert SystemPrompter("macos", {}, runner("button returned:Not now, gave up:false")
                           ).confirm("a@example.com", 20) is Decision.LATER  # fmt: skip
     assert SystemPrompter("windows", {}, runner("7")).confirm(None, 20) is Decision.LATER
     linux = SystemPrompter("linux", {"DBUS_SESSION_BUS_ADDRESS": "x"}, runner("later"), which_all)
     assert linux.confirm("a@example.com", 20) is Decision.LATER
-    assert seen == [("osascript", 30), ("powershell", 30), ("notify-send", 30)]
+    assert seen == [("osascript", 30), ("powershell", 30), ("notify-send", 22)]
 
 
 def test_linux_prompter_fallbacks():
@@ -536,8 +539,10 @@ def test_windows_default_dir_match_needs_the_right_install():
 def test_prompt_message_matches_the_timeout_rule():
     from claude_chrome_swap.prompt import message
 
-    assert "asks again in 10 minutes" in message("a@example.com", 20)[1]
-    assert "restarts anyway" in message("a@example.com", 20, True)[1]
+    auto = message("a@example.com", 15)[1]
+    assert "restarts in 15s" in auto and "the next time you close the browser" in auto
+    ask = message("a@example.com", 15, False)[1]
+    assert "Restart your browser now" in ask and "the next time you close" in ask
 
 
 def test_prompter_reports_a_toast_without_actions(monkeypatch):
@@ -589,3 +594,15 @@ def test_macos_open_passes_the_sign_in_page_as_an_argument(tmp_path: Path):
     ctl.launch(browser(tmp_path), ["Default"], sign_in=["Default"])
     assert spawned[0][:3] == ["open", "-a", "Google Chrome"]
     assert spawned[0][-1] == SIGN_IN_URL
+
+
+def test_gnome_toast_that_never_returns_is_one_prompt_then_a_switch():
+    calls: list[str] = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd[0])
+        return Result(124, "", "")  # GNOME: critical toast never expires, we kill it
+
+    p = SystemPrompter("linux", {"DISPLAY": ":0"}, runner, lambda n: f"/usr/bin/{n}")
+    assert p.confirm("a@example.com", 15) is Decision.NOW
+    assert calls == ["notify-send"]  # no second zenity dialog
