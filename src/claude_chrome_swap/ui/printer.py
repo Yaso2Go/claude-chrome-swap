@@ -73,6 +73,12 @@ def out_json(data: Any) -> None:
     print(dumps(data), flush=True)
 
 
+def out_raw(text: str) -> None:
+    """Write text exactly as given (completion scripts): no styling or wrapping."""
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
 def _t(*parts: tuple[str, str]) -> Text:
     t = Text()
     for text, kind in parts:

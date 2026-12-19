@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Shell completions for bash, zsh and fish: `ccswap completion bash|zsh|fish` prints
+  a script. Commands complete after `ccswap`, and account numbers, emails and cswap
+  aliases (from `ccswap list --json`) complete after `ccswap switch` and
+  `ccswap forget`.
+
 ## [0.1.0] - 2026-12-13
 
 First release.

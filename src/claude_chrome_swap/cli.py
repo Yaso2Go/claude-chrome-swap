@@ -13,6 +13,7 @@ from claude_chrome_swap import __version__, managed, report
 from claude_chrome_swap import log as logmod
 from claude_chrome_swap.accounts import AccountError, resolve_account
 from claude_chrome_swap.app import App, build_app, refresh_browsers
+from claude_chrome_swap.completion import SHELLS, render_completion
 from claude_chrome_swap.engine import Status
 from claude_chrome_swap.service import env_allowed, get_backend, service_env, watch_command
 from claude_chrome_swap.state import ConfigError, parse_config_value
@@ -80,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("action", choices=["install", "uninstall", "status", "logs"])
     sp.add_argument("-n", "--lines", type=int, default=50, help="log lines to show")
     sp.add_argument("-f", "--follow", action="store_true", help="keep printing new log lines")
+    sp = add("completion", "print a shell completion script for bash, zsh or fish")
+    sp.add_argument("shell", choices=list(SHELLS), help="shell the script is for")
     add("doctor", "check that everything is set up", True)
     return p
 
@@ -313,6 +316,11 @@ def cmd_service(app: App, a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_completion(app: App, a: argparse.Namespace) -> int:
+    ui.out_raw(render_completion(a.shell))
+    return 0
+
+
 def cmd_doctor(app: App, a: argparse.Namespace) -> int:
     checks = report.build_doctor(app)
     ui.out_json(report.to_json_checks(checks)) if a.json else ui.out(ui.render_doctor(checks))
@@ -323,7 +331,7 @@ COMMANDS = {
     "list": cmd_list, "status": cmd_status, "sync": cmd_sync, "switch": cmd_switch,
     "watch": cmd_watch, "profiles": cmd_profiles, "browsers": cmd_browsers,
     "forget": cmd_forget, "pause": cmd_pause, "resume": cmd_pause, "config": cmd_config,
-    "service": cmd_service, "doctor": cmd_doctor,
+    "service": cmd_service, "doctor": cmd_doctor, "completion": cmd_completion,
 }  # fmt: skip
 
 

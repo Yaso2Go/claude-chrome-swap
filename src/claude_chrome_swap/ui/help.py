@@ -32,6 +32,7 @@ COMMANDS: list[tuple[str, str]] = [
     ("ccswap resume", "follow account changes again"),
     ("ccswap config [set KEY VALUE]", "show or change settings"),
     ("ccswap service install", "start ccswap at login (also: uninstall, status, logs)"),
+    ("ccswap completion <bash|zsh|fish>", "print a shell completion script"),
     ("ccswap doctor", "check that everything is set up"),
 ]
 

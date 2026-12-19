@@ -81,6 +81,7 @@ Everything it does:
 | `ccswap pause` / `resume` | Stop / start following account changes |
 | `ccswap config [set KEY VALUE]` | `grace_seconds`, `prompt`, `browser`, `poll_seconds`, `restore_session`, `open_sign_in`, `restart_on_timeout` |
 | `ccswap service install\|uninstall\|status\|logs` | Background service |
+| `ccswap completion bash\|zsh\|fish` | Print a shell completion script (see below) |
 | `ccswap doctor` | Check that everything is set up |
 
 Accounts can be named by number (see `ccswap list`), email address or cswap alias.
@@ -89,6 +90,21 @@ list, never its credentials.
 
 Output is coloured on a terminal and plain text when piped. Set `NO_COLOR=1` to turn
 colour off. `CCSWAP_THEME=light` switches the interactive screen to a light palette.
+
+### Shell completions
+
+`ccswap completion <shell>` prints a completion script; install it once:
+
+```bash
+ccswap completion bash >> ~/.bashrc   # bash: then restart the shell or `source ~/.bashrc`
+ccswap completion zsh > "${fpath[1]}/_ccswap"   # zsh: then `autoload -Uz compinit && compinit`
+ccswap completion fish > ~/.config/fish/completions/ccswap.fish   # fish
+```
+
+After that, `ccswap <TAB>` completes commands, and `ccswap switch <TAB>` (and
+`ccswap forget <TAB>`) completes account numbers, emails and cswap aliases. Account
+candidates come from `ccswap list --json` at completion time, so they are always
+the accounts `ccswap switch` accepts; no extra dependency is needed.
 
 ## How it works
 
