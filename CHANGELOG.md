@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Troubleshooting page (`TROUBLESHOOTING.md`), linked from the README: the cases people hit,
+  each with the `ccswap doctor` output that shows it and the fix (signed out after a first
+  switch, Chrome not reopening or reopening without the last session, a desktop prompt that
+  does not appear, and which of several profiles ccswap manages).
+
 ## [0.1.0] - 2026-12-13
 
 First release.
