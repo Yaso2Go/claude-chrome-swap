@@ -141,11 +141,19 @@ colour off. `CCSWAP_THEME=light` switches the interactive screen to a light pale
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| Browsers | Chrome (stable, beta, dev), Chromium, Brave, Edge (also snap Chromium; flatpak browsers are not supported, their process ids live in a sandbox) | Chrome (+ Beta, Canary), Chromium, Brave, Edge | Chrome (+ Beta, SxS), Chromium, Brave, Edge |
+| Browsers | Chrome (stable, beta, dev), Chromium, Brave, Edge, Vivaldi, Opera (also snap Chromium; flatpak browsers are not supported, their process ids live in a sandbox) | Chrome (+ Beta, Canary), Chromium, Brave, Edge, Vivaldi, Opera, Arc | Chrome (+ Beta, SxS), Chromium, Brave, Edge, Vivaldi, Opera, Arc |
 | Close browser | `SIGTERM` to the main process | `osascript quit app`, fallback `SIGTERM` | `taskkill /PID` (no `/F`) |
 | Restart prompt | `notify-send`, else `zenity` | `osascript display dialog` | PowerShell `Popup` |
 | Service | systemd user unit | LaunchAgent | Task Scheduler (logon task, no time limit, runs on battery, restarts on failure) |
 | State directory | `~/.local/share/claude-chrome-swap` | `~/Library/Application Support/claude-chrome-swap` | `%LOCALAPPDATA%\claude-chrome-swap` |
+
+Vivaldi and Arc use the same profile layout as Chrome (`Default` / `Profile N` with
+`Local Extension Settings` and `Network/Cookies` or `Cookies`). Opera does too since
+v102, when its `Default` profile moved inside its user-data folder; older Opera
+installs kept the profile files in that folder itself and are not recognised. On
+Windows, Opera's user data lives in `%APPDATA%` (Roaming) rather than
+`%LOCALAPPDATA%`, and Arc's lives in its MSIX package folder under
+`%LOCALAPPDATA%\Packages\...`. Arc has no Linux build.
 
 Linux is the platform it was proven on. macOS and Windows are covered by unit tests
 and CI but have had far less real-world use: bug reports are very welcome.
