@@ -60,6 +60,7 @@ class Status(enum.Enum):
     NO_PROFILES = "no-profiles"
     PAUSED = "paused"
     POSTPONED = "postponed"
+    DEFERRED = "deferred"  # "Not now": switches when the browser is next closed
     FAILED = "failed"
     BUSY = "busy"
 
@@ -389,17 +390,23 @@ class Engine:
             # closed here, so a read-write open recovers it
             return read_claude(db, recover=True)
 
-    def sync(self, target: tuple[str, str | None] | None = None, force: bool = False) -> SyncResult:
+    def sync(
+        self,
+        target: tuple[str, str | None] | None = None,
+        force: bool = False,
+        when_closed: bool = False,
+    ) -> SyncResult:
         """Make every managed profile hold the active (or given) account.
 
         ``target`` = (accountUuid, email) overrides Claude Code's account (manual switch);
-        ``force`` ignores the pause flag.
+        ``force`` ignores the pause flag; ``when_closed`` only switches a browser that is
+        not running (DEFERRED otherwise), without asking.
         """
         lock = InstanceLock(self.store.dir / "sync.lock")
         with lock as got:
             if not got:
                 return SyncResult(Status.BUSY, "another ccswap sync is running")
-            return self._sync_locked(target, force)
+            return self._sync_locked(target, force, when_closed)
 
     def _resolve_target(
         self, state: State, target: tuple[str, str | None] | None
@@ -425,7 +432,9 @@ class Engine:
             self._save(state)
         return claude_uuid, claude_email, claude_uuid
 
-    def _sync_locked(self, target: tuple[str, str | None] | None, force: bool) -> SyncResult:
+    def _sync_locked(
+        self, target: tuple[str, str | None] | None, force: bool, when_closed: bool = False
+    ) -> SyncResult:
         self.snapshots.recover()
         state = self.store.load()
         if state.paused and not force:
@@ -456,7 +465,9 @@ class Engine:
             if not todo:
                 continue
             recheck = None if explicit else claude_uuid
-            fail = self._switch_browser(state, browser, todo, uuid, label, result, recheck)
+            fail = self._switch_browser(
+                state, browser, todo, uuid, label, result, recheck, when_closed
+            )
             if fail is not None:
                 self._save(state)
                 fail.target, fail.email = uuid, label
@@ -515,6 +526,7 @@ class Engine:
         label: str,
         result: SyncResult,
         follow: str | None = None,
+        when_closed: bool = False,
     ) -> SyncResult | None:
         """Close the browser (if open), swap ``todo`` profiles, reopen it. Always reopens.
 
@@ -526,9 +538,12 @@ class Engine:
         if pid is not None:
             grace = int(state.config.get("grace_seconds", 20))
             prompting = bool(state.config.get("prompt", True))
+            later = f"not now: switches to {label} when {browser.name} is closed"
+            if when_closed:
+                return SyncResult(Status.DEFERRED, later)
             if prompting and self.prompter.confirm(label, grace) is Decision.LATER:
                 self.log.info("restart postponed by user")
-                return SyncResult(Status.POSTPONED, "postponed by user")
+                return SyncResult(Status.DEFERRED, later)
             if follow is not None and self._account_moved(follow):
                 return SyncResult(Status.POSTPONED, "Claude Code's account changed; retrying")
             if follow is not None and self.store.load().paused:

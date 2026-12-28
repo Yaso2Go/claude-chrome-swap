@@ -9,6 +9,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/claude-chrome-swap.svg)](https://pypi.org/project/claude-chrome-swap/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![Terminal recording: ccswap status, then ccswap sync quits Chrome, saves alice's sign-in, restores bob's and reopens Chrome, then status shows bob](https://raw.githubusercontent.com/Yaso2Go/claude-chrome-swap/main/docs/media/demo.gif)
+
 The [Claude in Chrome](https://chromewebstore.google.com/detail/fcoeoabgfenejglbffodgkkbkcdhcgfn)
 extension only reaches Claude Code sessions that are signed in to the **same claude.ai
 account** as the extension. If you rotate Claude Code accounts with
@@ -65,6 +67,8 @@ and from then on switching is automatic. To make that one sign-in quick, the bro
 with the claude.ai sign-in page already open in that profile (`ccswap config set open_sign_in
 false` turns this off).
 
+![The ccswap interactive screen: accounts x profiles grid, saved sign-ins and an activity log](https://raw.githubusercontent.com/Yaso2Go/claude-chrome-swap/main/docs/media/tui.png)
+
 Everything it does:
 
 | Command | What it does |
@@ -98,7 +102,7 @@ colour off. `CCSWAP_THEME=light` switches the interactive screen to a light pale
                                        |
                           changed on 2 reads in a row?
                                        |
-                    ask: "Restart Chrome now?" (20 s, or Later)
+              notice: "Chrome restarts in 15 s" (or Not now)
                                        |
    1. quit the browser  -->  2. save this profile's extension storage and claude.ai
                                  cookies as a snapshot
@@ -162,10 +166,11 @@ and CI but have had far less real-world use: bug reports are very welcome.
 
 **Why does Chrome restart?**
 The extension's storage and the claude.ai cookies are databases that Chrome holds open
-and locked while it runs. They can only be swapped safely when the browser is closed. ccswap asks first
-(a desktop notification with *Restart now* / *Later*; `Later` postpones 10 minutes),
-closes the browser gracefully, and reopens it with your last session restored. You can
-turn the question off with `ccswap config set prompt false`.
+and locked while it runs. They can only be swapped safely when the browser is closed. ccswap
+shows a notice first (*Restart now* / *Not now*). If you ignore it, the browser restarts when
+the countdown ends; *Not now* switches the next time you close the browser yourself, with
+no further questions. Either way the browser reopens with your last session restored. To
+skip the notice, run `ccswap config set prompt false`.
 
 **Why can't it reuse cswap's login?**
 Claude Code and the Claude in Chrome extension sign in through different OAuth clients
@@ -204,12 +209,14 @@ ccswap asks politely first, then closes the whole process tree, and as a last re
 the idle background process. Turning those settings off avoids it; `ccswap doctor` reminds
 you on Windows.
 
-**The prompt: what counts as "yes"?**
-Only "Restart now". Not answering within the grace period, closing the notification, a
-missing action support or a failing tool all mean "not now": ccswap asks again in 10
-minutes. This is the same on Linux, macOS and Windows. If you would rather have the
-browser restart after the grace period, run `ccswap config set restart_on_timeout true`
-(the dialog text then says so). With no prompt tool installed at all it restarts without
+**The prompt: what happens if I don't answer?**
+The switch goes ahead: not answering within the grace period (15 s,
+`ccswap config set grace_seconds N`) restarts the browser, the way cswap switches without
+asking. *Not now*, closing the notification, missing action support or a failing tool all
+mean "not now": ccswap never asks again for that change. It switches quietly the next time
+the browser is closed. This is the same on Linux, macOS and Windows. To make an unanswered
+prompt mean "not now" instead, run `ccswap config set restart_on_timeout false` (the dialog
+text then says so). With no prompt tool installed at all it restarts without
 asking; if `notify-send` has no action buttons and `zenity` is missing, `ccswap doctor`
 says "prompt unavailable": install zenity or run `ccswap config set prompt false`.
 
@@ -260,8 +267,8 @@ Inspired by and built to work alongside
 [claude-swap (cswap)](https://github.com/realiti4/claude-swap) by **realiti4**
 (MIT licensed). The look and feel of ccswap (colours, `●` / `├ └` glyphs, the command
 list layout, the interactive screen) follows cswap's on purpose so the two feel like one
-family, and a few small snippets are adapted from it; see [LICENSE](LICENSE) and
-[NOTICE](NOTICE) for the notice that goes with them.
+family, and a few small snippets are adapted from it; [NOTICE](NOTICE) lists them and
+carries cswap's licence.
 
 Built with [Rich](https://github.com/Textualize/rich), [Textual](https://github.com/Textualize/textual)
 and [psutil](https://github.com/giampaolo/psutil).

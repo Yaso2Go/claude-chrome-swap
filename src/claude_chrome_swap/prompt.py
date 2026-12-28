@@ -31,30 +31,35 @@ class Prompter(Protocol):
     def confirm(self, email: str | None, grace_seconds: int) -> Decision: ...
 
 
-def message(email: str | None, grace: int, restart_on_timeout: bool = False) -> tuple[str, str]:
+def message(email: str | None, grace: int, restart_on_timeout: bool = True) -> tuple[str, str]:
     who = email or "the new account"
     if restart_on_timeout:
-        ending = f"If you do not answer within {grace}s, the browser restarts anyway."
+        head = (
+            f"Claude Code moved to {who}. Your browser restarts in {grace}s (tabs restored) "
+            "so Claude in Chrome follows it."
+        )
     else:
-        ending = f"If you do not answer within {grace}s, ccswap asks again in 10 minutes."
+        head = (
+            f"Claude Code moved to {who}. Restart your browser now (tabs restored) so Claude "
+            "in Chrome follows it?"
+        )
     return (
         "Claude in Chrome: switching account",
-        f"Claude Code moved to {who}. Restart your browser now (tabs restored) to sign the "
-        f"extension in as that account? {ending}",
+        f"{head} Not now: it switches the next time you close the browser.",
     )
 
 
 def notify_send_command(title: str, body: str, grace: int) -> list[str]:
     return [
         "notify-send", "-u", "critical", "-a", "ccswap", "-t", str(grace * 1000),
-        "-A", "now=Restart now", "-A", "later=Later (10 min)", title, body,
+        "-A", "now=Restart now", "-A", "later=Not now", title, body,
     ]  # fmt: skip
 
 
 def zenity_command(title: str, body: str, grace: int) -> list[str]:
     return [
         "zenity", "--question", f"--timeout={grace}", "--title", title, "--text", body,
-        "--ok-label=Restart now", "--cancel-label=Later (10 min)",
+        "--ok-label=Restart now", "--cancel-label=Not now",
     ]  # fmt: skip
 
 
@@ -63,7 +68,7 @@ def osascript_command(title: str, body: str, grace: int) -> list[str]:
     safe_title = title.replace("\\", "\\\\").replace('"', '\\"')
     script = (
         f'display dialog "{safe_body}" with title "{safe_title}" '
-        f'buttons {{"Later (10 min)", "Restart now"}} default button "Restart now" '
+        f'buttons {{"Not now", "Restart now"}} default button "Restart now" '
         f"giving up after {grace}"
     )
     return ["osascript", "-e", script]
@@ -78,9 +83,9 @@ def powershell_command(title: str, body: str, grace: int) -> list[str]:
     return ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
-# One rule everywhere: only an explicit "restart now" means yes. Not answering within the
-# grace period (a timeout) means LATER, unless the user opted in with ``restart_on_timeout``.
-# A dismissed prompt, a failing tool or Cancel always mean LATER.
+# One rule everywhere: an explicit "restart now" means yes and "Not now" (or a dismissed
+# prompt, Cancel, a failing tool) means LATER. Not answering within the grace period (a
+# timeout) follows ``restart_on_timeout``: NOW by default, like cswap, which needs no answer.
 
 
 def _timeout(restart_on_timeout: bool) -> Decision:
@@ -88,21 +93,25 @@ def _timeout(restart_on_timeout: bool) -> Decision:
 
 
 def decide_notify_send(
-    res: Result, timed_out: bool = False, restart_on_timeout: bool = False
+    res: Result, timed_out: bool = False, restart_on_timeout: bool = True
 ) -> Decision:
     if res.code == 0 and res.out.strip() == "now":
         return Decision.NOW
+    if res.code == 124:
+        # GNOME keeps a critical notification until it is clicked, so notify-send never
+        # returns by itself: the runner's timeout is the unanswered case
+        return _timeout(restart_on_timeout)
     # an unanswered toast and a dismissed one look alike; only a full-length wait is a timeout
     return _timeout(restart_on_timeout) if res.code == 0 and timed_out else Decision.LATER
 
 
-def decide_zenity(res: Result, restart_on_timeout: bool = False) -> Decision:
+def decide_zenity(res: Result, restart_on_timeout: bool = True) -> Decision:
     if res.code == 0:
         return Decision.NOW
     return _timeout(restart_on_timeout) if res.code == 5 else Decision.LATER  # 5 = timed out
 
 
-def decide_osascript(res: Result, restart_on_timeout: bool = False) -> Decision:
+def decide_osascript(res: Result, restart_on_timeout: bool = True) -> Decision:
     if res.code != 0:
         return Decision.LATER  # -128 = Cancel; anything else = the tool failed
     if "gave up:true" in res.out:
@@ -110,7 +119,7 @@ def decide_osascript(res: Result, restart_on_timeout: bool = False) -> Decision:
     return Decision.NOW if "Restart now" in res.out else Decision.LATER
 
 
-def decide_powershell(res: Result, restart_on_timeout: bool = False) -> Decision:
+def decide_powershell(res: Result, restart_on_timeout: bool = True) -> Decision:
     # Popup: 6 = Yes (restart now), 7 = No, -1 = timed out
     if res.code != 0:
         return Decision.LATER
@@ -127,7 +136,7 @@ class SystemPrompter:
         env: Mapping[str, str] | None = None,
         runner: Runner = run,
         which=shutil.which,
-        restart_on_timeout: bool = False,
+        restart_on_timeout: bool = True,
         clock=time.monotonic,
     ):
         self.os = os_name or paths.current_os()
@@ -201,8 +210,10 @@ class SystemPrompter:
             return Decision.LATER
         if self.which("notify-send"):
             start = self.clock()
-            res = self.runner(notify_send_command(title, body, grace_seconds), wait)
-            if res.code == 0:  # code != 0: no action support / no daemon; try zenity next
+            # GNOME never expires a critical toast, so our own deadline ends the wait: keep it
+            # just past the countdown the toast shows
+            res = self.runner(notify_send_command(title, body, grace_seconds), grace_seconds + 2)
+            if res.code in (0, 124):  # other codes: no action support / no daemon; try zenity
                 timed_out = self.clock() - start >= grace_seconds - 1
                 return decide_notify_send(res, timed_out, rot)
             if not self.which("zenity"):

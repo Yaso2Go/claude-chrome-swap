@@ -11,6 +11,7 @@ from claude_chrome_swap.lock import InstanceLock
 from claude_chrome_swap.state import StateStore
 
 RETRY_SECONDS = 600
+DEFERRED_CHECK_SECONDS = 5  # how often a "Not now" looks for the browser being closed
 # Exiting 0 (not an error) keeps systemd/launchd from respawning a duplicate forever,
 # while a real crash (exit 1) is still restarted.
 ALREADY_RUNNING_EXIT = 0
@@ -46,15 +47,25 @@ class Watcher:
         self._count = 0
         self.retry_at: float | None = None
         self._owed = False  # a change was seen while paused; sync once when resumed
+        self._deferred = False  # "Not now": switch, without asking, once the browser is closed
+        self._deferred_at = 0.0
 
-    def _sync(self) -> SyncResult:
+    def _sync(self, when_closed: bool = False) -> SyncResult:
         try:
-            res = self.engine.sync()
+            res = self.engine.sync(when_closed=when_closed)
         except Exception as exc:  # a raise must not end the retries
             self.log.exception("sync raised")
             res = SyncResult(Status.FAILED, f"sync failed: {exc}")
-        self.log.info("sync: %s %s", res.status.value, res.message)
-        self.retry_at = self.clock() + self.retry_seconds if res.status.retry else None
+        # while waiting for the browser to close, a still-open (or still-locked) browser
+        # is the normal answer: keep waiting quietly instead of logging every few seconds
+        waiting = res.status is Status.DEFERRED or (when_closed and res.status is Status.BUSY)
+        if not (when_closed and waiting):
+            self.log.info("sync: %s %s", res.status.value, res.message)
+        self._deferred = waiting
+        self._deferred_at = self.clock() + DEFERRED_CHECK_SECONDS
+        self.retry_at = (
+            self.clock() + self.retry_seconds if res.status.retry and not waiting else None
+        )
         self._owed = res.status is Status.PAUSED
         return res
 
@@ -66,6 +77,8 @@ class Watcher:
             self._pending, self._count = _UNSET, 0
             if self._owed and not self.store.load().paused:
                 return self._sync()
+            if self._deferred and now >= self._deferred_at:
+                return self._sync(when_closed=True)
             if self.retry_at is not None and now >= self.retry_at:
                 return self._sync()
             return None
