@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Vivaldi, Opera and Arc as supported browsers on the platforms each ships on
+  (Arc has no Linux build). Opera's Windows user data is read from the Roaming
+  `%APPDATA%` folder, where Opera keeps it, instead of LocalAppData.
+
 ## [0.1.2] - 2026-12-15
 
 ### Changed

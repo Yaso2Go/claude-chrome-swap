@@ -19,10 +19,11 @@ class BrowserSpec:
     # Linux dirs: ("cfg", ...) is under XDG_CONFIG_HOME, ("home", ...) under $HOME.
     linux_dirs: tuple[tuple[str, ...], ...]
     mac_dir: tuple[str, ...]
-    win_dir: tuple[str, ...]  # under %LOCALAPPDATA%
+    win_dir: tuple[str, ...]  # under %LOCALAPPDATA% (%APPDATA% when win_roaming)
     linux_bins: tuple[str, ...]
     win_exe: str  # process / file name on Windows
     win_install: tuple[str, ...]  # path below Program Files / LocalAppData
+    win_roaming: bool = False  # user data under %APPDATA% (Roaming), not LocalAppData
 
 
 SPECS: tuple[BrowserSpec, ...] = (
@@ -106,6 +107,58 @@ SPECS: tuple[BrowserSpec, ...] = (
         "msedge.exe",
         ("Microsoft", "Edge", "Application", "msedge.exe"),
     ),
+    # Vivaldi: the same Default / Profile layout and Local State as Chrome everywhere.
+    BrowserSpec(
+        "vivaldi",
+        "Vivaldi",
+        "Vivaldi",
+        (("cfg", "vivaldi"),),
+        ("Vivaldi",),
+        ("Vivaldi", "User Data"),
+        ("vivaldi", "vivaldi-stable"),
+        "vivaldi.exe",
+        ("Vivaldi", "Application", "vivaldi.exe"),
+    ),
+    # Opera: since v102 its Default profile sits inside the user-data dir below, like
+    # Chrome (older installs kept the profile files in that dir itself, with no
+    # Default subdir). On Windows the user data is in Roaming AppData; only the
+    # cache lives in LocalAppData. The default (per-user) install is under
+    # LocalAppData\Programs\Opera; an all-users install under Program Files\Opera
+    # is found via PATH or CCSWAP_BROWSER_BIN instead.
+    BrowserSpec(
+        "opera",
+        "Opera",
+        "Opera",
+        (("cfg", "opera"),),
+        ("com.operasoftware.Opera",),
+        ("Opera Software", "Opera Stable"),
+        ("opera", "opera-stable"),
+        "opera.exe",
+        ("Programs", "Opera", "opera.exe"),
+        win_roaming=True,
+    ),
+    # Arc: no Linux build. On Windows it ships as an MSIX package, so its User Data
+    # lives under Packages/<package family>/LocalCache/... (the family name, publisher
+    # hash included, is stable across installs); Arc.exe is reachable through the
+    # %LOCALAPPDATA%\Microsoft\WindowsApps execution alias.
+    BrowserSpec(
+        "arc",
+        "Arc",
+        "Arc",
+        (),
+        ("Arc", "User Data"),
+        (
+            "Packages",
+            "TheBrowserCompany.Arc_ttt1ap7aakyb4",
+            "LocalCache",
+            "Local",
+            "Arc",
+            "User Data",
+        ),
+        (),
+        "Arc.exe",
+        ("Microsoft", "WindowsApps", "Arc.exe"),
+    ),
 )
 SPEC_BY_ID = {s.id: s for s in SPECS}
 
@@ -146,6 +199,10 @@ def candidate_dirs(
     if os_name == "macos":
         return [home / "Library" / "Application Support" / Path(*spec.mac_dir)]
     if os_name == "windows":
+        if spec.win_roaming:  # Opera: profile data roams, the cache stays local
+            roaming = env.get("APPDATA")
+            base = Path(roaming) if roaming else home / "AppData" / "Roaming"
+            return [base / Path(*spec.win_dir)]
         local = env.get("LOCALAPPDATA")
         base = Path(local) if local else home / "AppData" / "Local"
         return [base / Path(*spec.win_dir)]
