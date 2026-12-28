@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The background service no longer restarts a browser while a Claude session is using it. It
+  tries again every 10 minutes. `ccswap config set wait_for_session false` turns this off.
+- A profile whose storage lock cannot be checked is no longer switched, and the browser is not
+  restarted for it.
 - Vivaldi, Opera and Arc as supported browsers on the platforms each ships on
   (Arc has no Linux build). Opera's Windows user data is read from the Roaming
   `%APPDATA%` folder, where Opera keeps it, instead of LocalAppData.

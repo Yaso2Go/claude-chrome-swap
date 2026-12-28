@@ -70,35 +70,33 @@ def snappy_decompress(data: bytes) -> bytes:
     return bytes(out)
 
 
-def _block(data: bytes, offset: int, size: int) -> bytes | None:
+def _block(data: bytes, offset: int, size: int) -> bytes:
     raw = data[offset : offset + size]
     trailer = data[offset + size : offset + size + 1]
     if len(raw) != size or len(trailer) != 1:
-        return None
+        raise ValueError("table block runs past the end")
     if trailer[0] == 0:
         return raw
     if trailer[0] == 1:
-        try:
-            return snappy_decompress(raw)
-        except (ValueError, IndexError):
-            return None
-    return None
+        return snappy_decompress(raw)
+    raise ValueError("unknown table compression")
 
 
 def _block_entries(block: bytes) -> Iterator[tuple[bytes, bytes]]:
     if len(block) < 4:
-        return
+        raise ValueError("short table block")
     restarts = struct.unpack_from("<I", block, len(block) - 4)[0]
     end = len(block) - 4 - 4 * restarts
+    if end < 0:
+        raise ValueError("bad restart count")
     i = 0
     key = b""
-    while 0 <= i < end:
-        try:
-            shared, i = _varint(block, i)
-            non_shared, i = _varint(block, i)
-            vlen, i = _varint(block, i)
-        except (IndexError, ValueError):
-            return
+    while i < end:
+        shared, i = _varint(block, i)
+        non_shared, i = _varint(block, i)
+        vlen, i = _varint(block, i)
+        if shared > len(key) or i + non_shared + vlen > end:
+            raise ValueError("bad table entry")
         key = key[:shared] + block[i : i + non_shared]
         i += non_shared
         value = block[i : i + vlen]
@@ -106,40 +104,49 @@ def _block_entries(block: bytes) -> Iterator[tuple[bytes, bytes]]:
         yield key, value
 
 
-def read_table(path: Path) -> Iterator[Entry]:
+def _index(data: bytes) -> bytes:
+    if len(data) < FOOTER or struct.unpack_from("<Q", data, len(data) - 8)[0] != MAGIC:
+        raise ValueError("not a table")
+    footer = data[len(data) - FOOTER :]
+    _, i = _varint(footer, 0)  # metaindex offset
+    _, i = _varint(footer, i)  # metaindex size
+    idx_off, i = _varint(footer, i)
+    idx_size, i = _varint(footer, i)
+    return _block(data, idx_off, idx_size)
+
+
+def _data_entries(data: bytes, handle: bytes) -> Iterator[Entry]:
     from claude_chrome_swap.leveldb import Entry
 
+    off, i = _varint(handle, 0)
+    size, _ = _varint(handle, i)
+    for ikey, value in _block_entries(_block(data, off, size)):
+        if len(ikey) < 8:
+            raise ValueError("short table key")
+        tag = struct.unpack_from("<Q", ikey, len(ikey) - 8)[0]
+        kind = tag & 0xFF
+        if kind not in (0, 1):
+            raise ValueError("unknown table entry")
+        yield Entry(tag >> 8, ikey[:-8], value if kind == 1 else None)
+
+
+def read_table(path: Path, strict: bool = False) -> Iterator[Entry]:
+    """Entries of the table at ``path``.
+
+    A damaged block is skipped and an unreadable file yields nothing; with ``strict``
+    both raise OSError or ValueError.
+    """
     try:
         data = path.read_bytes()
-    except OSError:
-        return
-    if len(data) < FOOTER or struct.unpack_from("<Q", data, len(data) - 8)[0] != MAGIC:
-        return
-    try:
-        footer = data[len(data) - FOOTER :]
-        _, i = _varint(footer, 0)  # metaindex offset
-        _, i = _varint(footer, i)  # metaindex size
-        idx_off, i = _varint(footer, i)
-        idx_size, i = _varint(footer, i)
-    except (IndexError, ValueError):
-        return
-    index = _block(data, idx_off, idx_size)
-    if index is None:
-        return
-    for _, handle in _block_entries(index):
-        try:
-            off, j = _varint(handle, 0)
-            size, _ = _varint(handle, j)
-        except (IndexError, ValueError):
-            continue
-        block = _block(data, off, size)
-        if block is None:
-            continue
-        for ikey, value in _block_entries(block):
-            if len(ikey) < 8:
-                continue
-            tag = struct.unpack_from("<Q", ikey, len(ikey) - 8)[0]
-            kind = tag & 0xFF
-            if kind not in (0, 1):
-                continue
-            yield Entry(tag >> 8, ikey[:-8], value if kind == 1 else None)
+        for _, handle in _block_entries(_index(data)):
+            try:
+                yield from _data_entries(data, handle)
+            except (ValueError, IndexError):
+                if strict:
+                    raise
+    except (OSError, ValueError):
+        if strict:
+            raise
+    except IndexError as exc:
+        if strict:
+            raise ValueError("damaged table") from exc

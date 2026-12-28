@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sys
@@ -538,6 +539,20 @@ def test_store_in_use_sees_a_lock_held_by_another_process(tmp_path: Path):
         holder.kill()
         holder.wait()
     assert store_in_use(store) is False
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX fcntl lock")
+def test_a_lock_that_fails_to_probe_is_unknown_and_in_use(tmp_path: Path, monkeypatch):
+    from claude_chrome_swap import lock
+
+    (tmp_path / "LOCK").write_text("")
+
+    def no_locks(*_):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    monkeypatch.setattr(lock.fcntl, "lockf", no_locks)
+    assert lock.lock_state(tmp_path) is lock.LockState.UNKNOWN
+    assert lock.store_in_use(tmp_path) is True
 
 
 def test_linux_unit_carries_the_environment_and_follows_xdg(tmp_path: Path, monkeypatch):

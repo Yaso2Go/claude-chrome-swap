@@ -16,12 +16,19 @@ class Profile:
     has_extension: bool
 
 
+def read_local_state(browser: Browser) -> dict:
+    """The browser's ``Local State``; raises OSError or ValueError when it cannot be read."""
+    data = json.loads((browser.user_data_dir / "Local State").read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Local State is not an object")
+    return data
+
+
 def _local_state(browser: Browser) -> dict:
     try:
-        data = json.loads((browser.user_data_dir / "Local State").read_text(encoding="utf-8"))
+        return read_local_state(browser)
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
 
 
 def discover_profiles(browser: Browser) -> list[Profile]:

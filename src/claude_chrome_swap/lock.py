@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from enum import Enum
 from pathlib import Path
 from types import TracebackType
 from typing import IO
@@ -63,19 +64,28 @@ class InstanceLock:
         self.release()
 
 
-def store_in_use(store: Path) -> bool:
-    """True when something (the browser) holds the LevelDB ``LOCK`` file of ``store``.
+class LockState(Enum):
+    FREE = "free"
+    HELD = "held"
+    UNKNOWN = "unknown"
+
+
+def lock_state(store: Path) -> LockState:
+    """Who holds the LevelDB ``LOCK`` file of ``store``.
 
     LevelDB takes an exclusive OS lock on ``<store>/LOCK`` while the database is open, so a
-    failed probe means a browser process still has the extension's storage open.
+    refused probe means a browser process still has the extension's storage open. ``UNKNOWN``
+    means the probe itself failed.
     """
     lock = store / "LOCK"
-    if not lock.is_file():
-        return False
     try:
         fh = open(lock, "r+b")  # noqa: SIM115
+    except FileNotFoundError:
+        return LockState.FREE
     except OSError:
-        return sys.platform == "win32"  # an exclusive share mode shows up as a failed open
+        # On Windows the browser's exclusive share mode shows up as a failed open.
+        held = sys.platform == "win32" and lock.is_file()
+        return LockState.HELD if held else LockState.UNKNOWN
     try:
         if sys.platform == "win32":
             fh.seek(0)
@@ -84,8 +94,15 @@ def store_in_use(store: Path) -> bool:
         else:
             fcntl.lockf(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.lockf(fh.fileno(), fcntl.LOCK_UN)
+    except (BlockingIOError, PermissionError):
+        return LockState.HELD
     except OSError:
-        return True
+        return LockState.UNKNOWN
     finally:
         fh.close()
-    return False
+    return LockState.FREE
+
+
+def store_in_use(store: Path) -> bool:
+    """True unless the storage in ``store`` is certainly closed."""
+    return lock_state(store) is not LockState.FREE

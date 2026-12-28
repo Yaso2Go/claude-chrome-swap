@@ -44,8 +44,11 @@ def read_varint(buf: bytes, i: int) -> tuple[int, int]:
             raise ValueError("varint too long")
 
 
-def iter_log_records(data: bytes) -> Iterator[bytes]:
-    """Yield reassembled record payloads; an incomplete trailing record is dropped."""
+def iter_log_records(data: bytes, strict: bool = False) -> Iterator[bytes]:
+    """Yield reassembled record payloads; an incomplete trailing record is dropped.
+
+    Other damage ends the log quietly, or raises ValueError when ``strict``.
+    """
     pending: bytearray | None = None
     for start in range(0, len(data), BLOCK):
         chunk = data[start : start + BLOCK]
@@ -56,6 +59,8 @@ def iter_log_records(data: bytes) -> Iterator[bytes]:
                 break  # zero padding at the end of a block
             payload = chunk[i + HEADER : i + HEADER + length]
             if len(payload) != length:
+                if strict and start + BLOCK < len(data):
+                    raise ValueError("log record runs past its block")
                 return  # torn tail
             i += HEADER + length
             if rtype == 1:
@@ -63,21 +68,25 @@ def iter_log_records(data: bytes) -> Iterator[bytes]:
                 pending = None
             elif rtype == 2:
                 pending = bytearray(payload)
-            elif rtype == 3:
-                if pending is not None:
-                    pending += payload
-            elif rtype == 4:
-                if pending is not None:
-                    pending += payload
+            elif rtype in (3, 4) and pending is not None:
+                pending += payload
+                if rtype == 4:
                     yield bytes(pending)
-                pending = None
-            else:
-                return  # corrupt
+                    pending = None
+            elif strict:
+                raise ValueError("damaged log record")
+            elif rtype not in (3, 4):
+                return
 
 
-def parse_batch(batch: bytes) -> Iterator[Entry]:
-    """Yield the entries of one write batch; stops quietly at a malformed tail."""
+def parse_batch(batch: bytes, strict: bool = False) -> Iterator[Entry]:
+    """Yield the entries of one write batch.
+
+    Stops quietly at a malformed tail, or raises ValueError when ``strict``.
+    """
     if len(batch) < 12:
+        if strict:
+            raise ValueError("short write batch")
         return
     seq, count = struct.unpack_from("<QI", batch, 0)
     i = 12
@@ -94,27 +103,40 @@ def parse_batch(batch: bytes) -> Iterator[Entry]:
                 value = batch[i : i + vlen]
                 i += vlen
             elif op != 0:
-                return
-        except (IndexError, ValueError):
+                raise ValueError("unknown write batch entry")
+            if strict and i > len(batch):
+                raise ValueError("write batch entry runs past the end")
+        except (IndexError, ValueError) as exc:
+            if strict:
+                raise ValueError("damaged write batch") from exc
             return
         yield Entry(seq + n, bytes(key), None if value is None else bytes(value))
 
 
-def read_log(path: Path) -> Iterator[Entry]:
+def read_log(path: Path, strict: bool = False) -> Iterator[Entry]:
     try:
         data = path.read_bytes()
     except OSError:
+        if strict:
+            raise
         return
-    for batch in iter_log_records(data):
-        yield from parse_batch(batch)
+    for batch in iter_log_records(data, strict):
+        yield from parse_batch(batch, strict)
 
 
 def read_latest(store: Path, key: str) -> tuple[bool, str | None]:
-    """(known, value) of ``key`` (a JSON string) in the LevelDB dir ``store``.
+    """:func:`read_latest_value` for a JSON string key; any other value reads as None."""
+    known, value = read_latest_value(store, key)
+    return known, value if isinstance(value, str) and value else None
+
+
+def read_latest_value(store: Path, key: str, strict: bool = False) -> tuple[bool, object]:
+    """(known, decoded JSON value) of ``key`` in the LevelDB dir ``store``.
 
     ``known`` is False when the key appears in neither the logs nor readable tables
     (callers then fall back to what ccswap last installed). A deleted key is
-    ``(True, None)``: the extension is signed out.
+    ``(True, None)``: the extension is signed out. Files and values that cannot be read
+    are passed over; with ``strict`` they raise OSError or ValueError.
     """
     k = key.encode()
     best: Entry | None = None
@@ -124,9 +146,9 @@ def read_latest(store: Path, key: str) -> tuple[bool, str | None]:
     entries: list[Entry] = []
     for path in files:
         if path.suffix == ".log":
-            entries.extend(e for e in read_log(path) if e.key == k)
+            entries.extend(e for e in read_log(path, strict) if e.key == k)
         elif path.suffix in (".ldb", ".sst"):
-            entries.extend(e for e in ldbtable.read_table(path) if e.key == k)
+            entries.extend(e for e in ldbtable.read_table(path, strict) if e.key == k)
     for e in entries:
         if best is None or e.seq >= best.seq:
             best = e
@@ -135,7 +157,8 @@ def read_latest(store: Path, key: str) -> tuple[bool, str | None]:
     if best.value is None:
         return True, None
     try:
-        decoded = json.loads(best.value.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+        return True, json.loads(best.value.decode("utf-8"))
+    except ValueError:
+        if strict:
+            raise
         return True, None
-    return True, decoded if isinstance(decoded, str) and decoded else None

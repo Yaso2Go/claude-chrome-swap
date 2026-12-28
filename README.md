@@ -83,7 +83,7 @@ Everything it does:
 | `ccswap browsers` | Detected browsers and their profiles that have the extension |
 | `ccswap forget <account>` | Delete the saved sign-ins of an account |
 | `ccswap pause` / `resume` | Stop / start following account changes |
-| `ccswap config [set KEY VALUE]` | `grace_seconds`, `prompt`, `browser`, `poll_seconds`, `restore_session`, `open_sign_in`, `restart_on_timeout` |
+| `ccswap config [set KEY VALUE]` | `grace_seconds`, `prompt`, `browser`, `poll_seconds`, `restore_session`, `open_sign_in`, `restart_on_timeout`, `wait_for_session` |
 | `ccswap service install\|uninstall\|status\|logs` | Background service |
 | `ccswap completion bash\|zsh\|fish` | Print a shell completion script (see below) |
 | `ccswap doctor` | Check that everything is set up |
@@ -251,6 +251,14 @@ prompt mean "not now" instead, run `ccswap config set restart_on_timeout false` 
 text then says so). With no prompt tool installed at all it restarts without
 asking; if `notify-send` has no action buttons and `zenity` is missing, `ccswap doctor`
 says "prompt unavailable": install zenity or run `ccswap config set prompt false`.
+
+**The switch waits while Claude is using the browser.** A restart would cut off a Claude
+session in that browser, so the service leaves it alone and tries again every 10 minutes. It
+switches at the first try that finds no session, or finds the browser closed. A session in any
+profile counts, and so does one whose storage ccswap cannot read. With several browsers, the ones after a
+browser in use wait too. To switch at once, run `ccswap sync` or `ccswap switch`: those don't
+wait, though they stop without closing the browser if a storage lock cannot be checked. To turn this off, run `ccswap config set wait_for_session false`. ccswap looks only at
+the moment of the switch, so a session that is reconnecting just then can still be cut off.
 
 **The service uses a different Claude config folder.**
 `ccswap service install` copies `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and

@@ -25,8 +25,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # an unanswered prompt switches (like cswap: no answer needed); "Not now" waits for the
     # browser to be closed instead
     "restart_on_timeout": True,
+    # the service leaves a browser alone while a Claude session is using it
+    "wait_for_session": True,
 }
-_BOOLS = {"prompt", "restore_session", "open_sign_in", "restart_on_timeout"}
+_BOOLS = {"prompt", "restore_session", "open_sign_in", "restart_on_timeout", "wait_for_session"}
 _INTS = {"grace_seconds", "poll_seconds"}
 
 

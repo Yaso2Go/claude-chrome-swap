@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import pytest
 from claude_chrome_swap import cli
 from claude_chrome_swap.runner import Result
 from claude_chrome_swap.service.base import ServiceStatus
+from claude_chrome_swap.session import profiles_in_session
 from tests.helpers import UUID_A, UUID_B, local_state, make_store, set_home
 
 
@@ -296,18 +298,23 @@ def test_service_logs_tail_the_log_file(m: Machine, capsys: pytest.CaptureFixtur
 
 def test_watch_stops_on_signal(m: Machine, monkeypatch: pytest.MonkeyPatch):
     seen: dict = {}
+    handlers: dict = {}
+    monkeypatch.setattr(cli.signal, "signal", handlers.__setitem__)
 
     class FakeWatcher:
         def __init__(self, engine, store, active, housekeeping=None):
-            seen["built"] = True
+            seen["waits"] = engine.in_session is profiles_in_session
 
         def run(self, should_stop):
-            seen["stopped_initially"] = should_stop()
+            seen["before"] = should_stop()
+            handlers[signal.SIGTERM](signal.SIGTERM, None)
+            seen["after"] = should_stop()
             return 0
 
     monkeypatch.setattr(cli, "Watcher", FakeWatcher)
     assert m.run("watch") == 0
-    assert seen == {"built": True, "stopped_initially": False}
+    assert seen == {"waits": True, "before": False, "after": True}
+    assert handlers[signal.SIGINT] is handlers[signal.SIGTERM]
 
 
 def test_no_personal_data_in_json_output(m: Machine, capsys: pytest.CaptureFixture[str]):

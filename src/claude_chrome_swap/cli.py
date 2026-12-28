@@ -16,6 +16,7 @@ from claude_chrome_swap.app import App, build_app, refresh_browsers
 from claude_chrome_swap.completion import SHELLS, render_completion
 from claude_chrome_swap.engine import Status
 from claude_chrome_swap.service import env_allowed, get_backend, service_env, watch_command
+from claude_chrome_swap.session import profiles_in_session
 from claude_chrome_swap.state import ConfigError, parse_config_value
 from claude_chrome_swap.ui import help as ui_help
 from claude_chrome_swap.ui import printer as ui
@@ -193,6 +194,7 @@ def cmd_watch(app: App, a: argparse.Namespace) -> int:
         for bid in refresh_browsers(app):
             logmod.get_logger().info("new browser detected: %s", bid)
 
+    app.engine.in_session = profiles_in_session
     watcher = Watcher(app.engine, app.store, app.reader.read, housekeeping=housekeeping)
     return watcher.run(lambda: stop["flag"])
 

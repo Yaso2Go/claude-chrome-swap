@@ -26,7 +26,7 @@ from claude_chrome_swap.cookies import (
 from claude_chrome_swap.cswap_bridge import load_cswap_accounts
 from claude_chrome_swap.fsutil import atomic_write_text
 from claude_chrome_swap.leveldb import read_latest
-from claude_chrome_swap.lock import InstanceLock, store_in_use
+from claude_chrome_swap.lock import InstanceLock, LockState, lock_state, store_in_use
 from claude_chrome_swap.process import ProcessController
 from claude_chrome_swap.prompt import Decision, NoPrompter, Prompter
 from claude_chrome_swap.snapshots import SnapshotStore
@@ -128,6 +128,8 @@ class Engine:
         self.active = active
         self.prompter: Prompter = prompter or NoPrompter()
         self.reporter: Reporter = reporter or NullReporter()
+        # set by the background service only: the profiles a Claude session is using
+        self.in_session: Callable[[Browser], list[str]] | None = None
         self.log = logmod.get_logger()
 
     # ------------------------------------------------------------ reading
@@ -517,6 +519,16 @@ class Engine:
             self.log.info("%s: %s (%s)", prof, outcome, label)
         return None
 
+    def _held(self, state: State, browser: Browser) -> SyncResult | None:
+        """BUSY while a Claude session is using ``browser``; the watcher tries again later."""
+        if self.in_session is None or not state.config.get("wait_for_session", True):
+            return None
+        profiles = self.in_session(browser)
+        if not profiles:
+            return None
+        used = ", ".join(profiles)
+        return SyncResult(Status.BUSY, f"a Claude session is using {browser.name} ({used})")
+
     def _switch_browser(
         self,
         state: State,
@@ -541,6 +553,12 @@ class Engine:
             later = f"not now: switches to {label} when {browser.name} is closed"
             if when_closed:
                 return SyncResult(Status.DEFERRED, later)
+            for prof in todo:
+                if lock_state(browser.store_path(prof)) is LockState.UNKNOWN:
+                    # the swap would refuse it after the restart, and again at every retry
+                    return SyncResult(Status.BUSY, f"cannot check the lock on {prof}'s storage")
+            if (held := self._held(state, browser)) is not None:
+                return held
             if prompting and self.prompter.confirm(label, grace) is Decision.LATER:
                 self.log.info("restart postponed by user")
                 return SyncResult(Status.DEFERRED, later)
@@ -548,6 +566,8 @@ class Engine:
                 return SyncResult(Status.POSTPONED, "Claude Code's account changed; retrying")
             if follow is not None and self.store.load().paused:
                 return SyncResult(Status.PAUSED, "paused while waiting for the answer")
+            if (held := self._held(state, browser)) is not None:
+                return held  # a session started while the notice was up
             reopen = profmod.open_profiles(browser)
             self.reporter.step(f"Closing {browser.name}")
             self.log.info("quitting %s (pid %s) to switch %s", browser.name, pid, ", ".join(todo))
