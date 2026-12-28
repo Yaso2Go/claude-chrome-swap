@@ -36,7 +36,7 @@ class FakeEngine:
         self.calls = 0
         self.statuses = list(statuses or [])
 
-    def sync(self, target=None, force=False) -> SyncResult:
+    def sync(self, target=None, force=False, when_closed=False) -> SyncResult:
         self.calls += 1
         return SyncResult(self.statuses.pop(0) if self.statuses else Status.SWITCHED, "m")
 
@@ -115,6 +115,55 @@ def test_failed_sync_keeps_retrying(tmp_path: Path):
         t["now"] = now
         w.tick()
     assert eng.calls == 3 and w.retry_at is None
+
+
+class ClosingEngine:
+    """Answers DEFERRED while the browser is open, then switches once it is closed."""
+
+    def __init__(self):
+        self.calls: list[bool] = []
+        self.open = True
+
+    def sync(self, target=None, force=False, when_closed=False) -> SyncResult:
+        self.calls.append(when_closed)
+        if self.open:
+            return SyncResult(Status.DEFERRED, "not now")
+        return SyncResult(Status.SWITCHED, "m")
+
+
+def test_not_now_waits_for_the_browser_to_close_without_asking_again(tmp_path: Path):
+    eng = ClosingEngine()
+    w, t = make_watcher(tmp_path, Feed(UUID_A), eng)
+    w.tick()
+    w.tick()
+    assert eng.calls == [False] and w.retry_at is None  # asked once, no 10-minute retry
+    w.tick()
+    assert eng.calls == [False]  # the next check is a few seconds away
+    for now in (5, 10, 15):
+        t["now"] = now
+        w.tick()
+    assert eng.calls == [False, True, True, True]  # quiet checks only
+    eng.open = False
+    t["now"] = 20
+    res = w.tick()
+    assert res is not None and res.status is Status.SWITCHED
+    t["now"] = 100
+    w.tick()
+    assert eng.calls == [False, True, True, True, True]  # done: no more checks
+
+
+def test_old_state_moves_to_the_auto_switch_defaults(tmp_path: Path):
+    store = StateStore(tmp_path)
+    old = {"restart_on_timeout": False, "grace_seconds": 20, "prompt": True}
+    store.path.write_text(json.dumps({"config": old}))
+    cfg = store.load().config
+    assert cfg["restart_on_timeout"] is True and cfg["grace_seconds"] == 15
+    # a v2 file keeps the user's own choice
+    store.path.write_text(json.dumps({"version": 2, "config": old}))
+    cfg = store.load().config
+    assert cfg["restart_on_timeout"] is False and cfg["grace_seconds"] == 20
+    store.save(store.load())
+    assert json.loads(store.path.read_text())["version"] == 2
 
 
 def test_paused_watcher_syncs_once_then_picks_change_up_after_resume(tmp_path: Path):
@@ -550,7 +599,7 @@ def test_merge_engine_fields_keeps_user_changes():
 
 def test_a_sync_that_raises_is_retried(tmp_path: Path):
     class Flaky(FakeEngine):
-        def sync(self, target=None, force=False):
+        def sync(self, target=None, force=False, when_closed=False):
             self.calls += 1
             if self.calls == 1:
                 raise OSError("disk went away")

@@ -99,9 +99,9 @@ _ccswap_accounts() {
     local json
     json="$(ccswap list --json 2>/dev/null)" || return 0
     if command -v python3 >/dev/null 2>&1; then
-        printf '%s' "$json" | python3 -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+        printf '%s' "$json" | python3 -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
     elif command -v python >/dev/null 2>&1; then
-        printf '%s' "$json" | python -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+        printf '%s' "$json" | python -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
     else
         printf '%s\\n' "$json" | sed -nE '__ACCOUNTS_SED__'
     fi
@@ -181,9 +181,9 @@ _ccswap_accounts() {
     local json
     json="$(ccswap list --json 2>/dev/null)" || return 0
     if command -v python3 >/dev/null 2>&1; then
-        printf '%s' "$json" | python3 -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+        printf '%s' "$json" | python3 -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
     elif command -v python >/dev/null 2>&1; then
-        printf '%s' "$json" | python -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+        printf '%s' "$json" | python -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
     else
         printf '%s\\n' "$json" | sed -nE '__ACCOUNTS_SED__'
     fi
@@ -257,9 +257,9 @@ function __ccswap_accounts
     set -l json (ccswap list --json 2>/dev/null)
     if test -n "$json"
         if type -q python3
-            string join \\n $json | python3 -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+            string join \\n $json | python3 -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
         else if type -q python
-            string join \\n $json | python -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
+            string join \\n $json | python -I -c '__ACCOUNTS_SNIPPET__' 2>/dev/null
         else
             string join \\n $json | sed -nE '__ACCOUNTS_SED__'
         end

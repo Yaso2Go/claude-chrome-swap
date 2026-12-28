@@ -510,3 +510,18 @@ def test_doctor_only_reports_browsers_that_have_the_extension(
     assert not [c for c in checks if c["status"] == "warn" and "Chromium" in c["detail"]]
     assert m.run("doctor") == 0
     assert "other browsers" in capsys.readouterr().out
+
+
+def test_finish_stops_the_live_steps_before_printing_the_result(monkeypatch):
+    from claude_chrome_swap.engine import Status, SyncResult
+
+    events: list[str] = []
+
+    class Rec:
+        def close(self) -> None:
+            events.append("close")
+
+    monkeypatch.setattr(cli.ui, "out", lambda *a, **k: events.append("out"))
+    res = SyncResult(Status.SWITCHED, "extension now follows bob@example.com")
+    assert cli._finish(res, False, Rec()) == 0
+    assert events[:2] == ["close", "out"]
