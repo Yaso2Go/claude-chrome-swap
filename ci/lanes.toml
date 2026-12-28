@@ -1,0 +1,70 @@
+# claude-chrome-swap's ci-hub lane library ([project] library = "ci"). lanes.sh says what each lane
+# runs, this file says when. A port of .github/workflows/ci.yml.
+# LIMIT: ci-hub runs Linux only. ci.yml's macOS and Windows test runs have no equivalent here; only
+# mypy --platform win32/darwin covers those platforms, statically.
+
+schema = 1
+
+# Once per job: the uv-managed Pythons and the uv cache every other lane works from offline.
+[[lane]]
+id = "install"
+timeout_min = 15
+runner = "lanes"
+network = "proxy"                     # pypi, github.com + release-assets (uv's Python downloads)
+internal = true
+
+[[lane]]
+id = "ruff"
+context = "ci/ruff"
+name = "ruff"
+runner = "lanes"
+network = "none"
+timeout_min = 10
+[lane.on.pull_request]
+[lane.on.push]
+branches = ["main"]
+
+[[lane]]
+id = "format"
+context = "ci/format"
+name = "format"
+runner = "lanes"
+network = "none"
+timeout_min = 10
+[lane.on.pull_request]
+[lane.on.push]
+branches = ["main"]
+
+[[lane]]
+id = "mypy"
+context = "ci/mypy"
+name = "mypy (linux, win32, darwin)"
+runner = "lanes"
+network = "none"
+timeout_min = 15
+[lane.on.pull_request]
+[lane.on.push]
+branches = ["main"]
+
+[[lane]]
+id = "test"
+context = "ci/test"
+name = "test (py3.10-3.13)"
+runner = "lanes"
+network = "none"
+timeout_min = 30
+[lane.on.pull_request]
+[lane.on.push]
+branches = ["main"]
+
+# The registry needs exactly one review lane, the reserved id claude-review; with [review] enabled = false
+# it posts a skipped success and never gates.
+[[lane]]
+id = "claude-review"
+context = "ci/review"
+name = "claude-review"
+gating = false
+runner = "review"
+network = "egress"
+timeout_min = 20
+[lane.on.pull_request]
