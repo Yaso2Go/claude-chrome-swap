@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
   each with the `ccswap doctor` output that shows it and the fix (signed out after a first
   switch, Chrome not reopening or reopening without the last session, a desktop prompt that
   does not appear, and which of several profiles ccswap manages).
+- Shell completions for bash, zsh and fish: `ccswap completion bash|zsh|fish` prints
+  a script. Commands complete after `ccswap`, and account numbers, emails and cswap
+  aliases (from `ccswap list --json`) complete after `ccswap switch` and
+  `ccswap forget`.
 
 ## [0.1.2] - 2026-12-15
 

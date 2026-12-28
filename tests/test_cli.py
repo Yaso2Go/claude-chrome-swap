@@ -69,7 +69,7 @@ def test_help_lists_every_subcommand(capsys: pytest.CaptureFixture[str]):
         cli.main(["--help"])
     out = capsys.readouterr().out
     for name in ["list", "status", "sync", "switch", "watch", "profiles", "browsers", "forget",
-                 "pause", "resume", "config", "service", "doctor"]:  # fmt: skip
+                 "pause", "resume", "config", "service", "doctor", "completion"]:  # fmt: skip
         assert name in out
     assert "realiti4/claude-swap" in out
 
