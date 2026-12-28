@@ -8,10 +8,37 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Vivaldi, Opera and Arc as supported browsers on the platforms each ships on
+  (Arc has no Linux build). Opera's Windows user data is read from the Roaming
+  `%APPDATA%` folder, where Opera keeps it, instead of LocalAppData.
 - Troubleshooting page (`TROUBLESHOOTING.md`), linked from the README: the cases people hit,
   each with the `ccswap doctor` output that shows it and the fix (signed out after a first
   switch, Chrome not reopening or reopening without the last session, a desktop prompt that
   does not appear, and which of several profiles ccswap manages).
+
+## [0.1.2] - 2026-12-15
+
+### Changed
+- Switching works like cswap's: an unanswered restart notice now switches when its countdown
+  ends (`restart_on_timeout` defaults to true, `grace_seconds` to 15). Existing installs
+  move to the new defaults once; a value set later is kept.
+- *Not now* (was *Later (10 min)*) no longer asks again every 10 minutes. ccswap switches
+  quietly the next time you close the browser.
+
+### Fixed
+- On GNOME, an unanswered notice no longer leads to a second zenity dialog. A critical
+  notification never expires there, so ccswap's own deadline counts as "unanswered".
+
+## [0.1.1] - 2026-12-14
+
+### Fixed
+- `ccswap sync` / `switch` in a terminal no longer prints the finished steps twice: the live
+  spinner stops before the result line.
+
+### Changed
+- `LICENSE` is plain MIT (GitHub now detects it); cswap's licence and the list of adapted parts
+  live in `NOTICE`, which ships in the package too.
+- The README shows a demo GIF and a screenshot of the interactive screen.
 
 ## [0.1.0] - 2026-12-13
 

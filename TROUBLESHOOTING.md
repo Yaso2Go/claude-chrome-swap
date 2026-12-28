@@ -138,9 +138,10 @@ in the FAQ in [README.md](README.md).
 ## 3. The desktop prompt does not appear
 
 Before a restart, ccswap asks with a desktop prompt ("Restart now" /
-"Later"). Only an explicit "Restart now" counts as yes: not answering, or a
-prompt that cannot be shown, postpones the switch and ccswap asks again in
-10 minutes, so a running browser stays on the old account. The prompt checks
+"Not now"). If nobody answers within the grace period (`grace_seconds`, 15 by
+default), the browser restarts. "Not now", or a prompt that cannot be shown,
+postpones the switch until you next close the browser, so a running browser
+stays on the old account until then. The prompt checks
 below are the ones `ccswap doctor` runs on Linux (macOS uses a dialog and
 Windows a PowerShell popup, and doctor runs no prompt check for either).
 
@@ -167,9 +168,7 @@ the process running the watcher, so no prompt can appear. Log in to a desktop
 session and run `ccswap service install` again from there: on Linux the
 service imports those variables into the systemd user manager and belongs to
 the graphical session. If you really run headless, set
-`ccswap config set prompt false` to restart without asking, or
-`ccswap config set restart_on_timeout true` to restart when nobody answers
-within the grace period.
+`ccswap config set prompt false` to restart without asking.
 
 `notify-send` without action buttons, and no zenity:
 

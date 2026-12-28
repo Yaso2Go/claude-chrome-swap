@@ -174,7 +174,7 @@ def test_running_browser_is_quit_swapped_and_relaunched(world: World):
     world.active(UUID_B, "b@example.com")
     res = world.engine.sync()
     assert res.status is Status.SWITCHED
-    assert world.prompter.asked == [("b@example.com", 20)]
+    assert world.prompter.asked == [("b@example.com", 15)]
     kinds = [c[0] for c in world.proc.calls]
     assert kinds == ["quit", "launch"]
     assert world.proc.calls[1][2] == ["Default"]  # the profiles that were open
@@ -196,7 +196,8 @@ def test_user_postpones_nothing_changes(world: World):
     world.prompter.decision = Decision.LATER
     world.active(UUID_B)
     res = world.engine.sync()
-    assert res.status is Status.POSTPONED and res.status.retry
+    # "Not now" waits for the browser to be closed instead of asking again
+    assert res.status is Status.DEFERRED and not res.status.retry
     assert world.proc.calls == []
     assert "tok-A" in world.token_in_store("Default")
     assert world.store.load().holds.get(REF) != UUID_B
@@ -876,3 +877,19 @@ def test_sign_in_page_can_be_turned_off(world: World):
     world.active(UUID_B)
     world.engine.sync()
     assert world.proc.calls[-1][0] == "launch" and world.proc.sign_in == []
+
+
+def test_not_now_switches_quietly_once_the_browser_is_closed(world: World):
+    _running_switch(world)
+    world.prompter.decision = Decision.LATER
+    res = world.engine.sync()
+    assert res.status is Status.DEFERRED and not res.status.retry
+    assert len(world.prompter.asked) == 1
+    # the watcher's follow-up checks never ask again while the browser stays open
+    res = world.engine.sync(when_closed=True)
+    assert res.status is Status.DEFERRED and len(world.prompter.asked) == 1
+    assert world.proc.calls == []
+    world.proc.running = False  # the user closes the browser
+    res = world.engine.sync(when_closed=True)
+    assert res.status is Status.SWITCHED and len(world.prompter.asked) == 1
+    assert world.store.load().holds[REF] == UUID_B

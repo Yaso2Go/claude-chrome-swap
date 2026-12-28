@@ -14,7 +14,7 @@ from claude_chrome_swap.browsers import (
     detect_browsers,
     find_executable,
 )
-from claude_chrome_swap.process import launch_command
+from claude_chrome_swap.process import launch_command, looks_like_main_browser
 from tests.helpers import UUID_A, UUID_B, make_store, set_home
 
 # ---- state / claude / cswap paths
@@ -77,10 +77,12 @@ def test_detect_linux(tmp_path: Path):
         ".config/google-chrome", ".config/google-chrome-beta", ".config/chromium",
         ".config/BraveSoftware/Brave-Browser", ".config/microsoft-edge",
         ".config/google-chrome-unstable", "snap/chromium/common/chromium",
+        ".config/vivaldi", ".config/opera",
     )  # fmt: skip
     found = detect_browsers("linux", {}, tmp_path)
     assert [b.id for b in found] == [
         "chrome", "chrome-beta", "chrome-dev", "chromium", "brave", "edge",
+        "vivaldi", "opera",
     ]  # fmt: skip
     assert found[0].user_data_dir == tmp_path / ".config/google-chrome"
 
@@ -102,23 +104,34 @@ def test_detect_macos(tmp_path: Path):
         tmp_path,
         f"{base}/Google/Chrome", f"{base}/Google/Chrome Beta", f"{base}/Google/Chrome Canary",
         f"{base}/Chromium", f"{base}/BraveSoftware/Brave-Browser", f"{base}/Microsoft Edge",
+        f"{base}/Vivaldi", f"{base}/com.operasoftware.Opera", f"{base}/Arc/User Data",
     )  # fmt: skip
     found = detect_browsers("macos", {}, tmp_path)
     assert [b.id for b in found] == [
         "chrome", "chrome-beta", "chrome-canary", "chromium", "brave", "edge",
+        "vivaldi", "opera", "arc",
     ]  # fmt: skip
 
 
 def test_detect_windows(tmp_path: Path):
     local = tmp_path / "L"
+    roaming = tmp_path / "R"
     mkdirs(
         local,
         "Google/Chrome/User Data", "Google/Chrome SxS/User Data", "Chromium/User Data",
         "BraveSoftware/Brave-Browser/User Data", "Microsoft/Edge/User Data",
+        "Vivaldi/User Data",
+        "Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data",
     )  # fmt: skip
-    found = detect_browsers("windows", {"LOCALAPPDATA": str(local)}, tmp_path)
-    assert [b.id for b in found] == ["chrome", "chrome-canary", "chromium", "brave", "edge"]
+    mkdirs(roaming, "Opera Software/Opera Stable")  # Opera profiles live in Roaming
+    env = {"LOCALAPPDATA": str(local), "APPDATA": str(roaming)}
+    found = detect_browsers("windows", env, tmp_path)
+    assert [b.id for b in found] == [
+        "chrome", "chrome-canary", "chromium", "brave", "edge", "vivaldi", "opera", "arc",
+    ]  # fmt: skip
     assert found[0].user_data_dir == local / "Google/Chrome/User Data"
+    opera = next(b for b in found if b.id == "opera")
+    assert opera.user_data_dir == roaming / "Opera Software" / "Opera Stable"
 
 
 def test_detect_windows_default_localappdata(tmp_path: Path):
@@ -147,6 +160,57 @@ def test_candidate_dirs_every_spec_has_a_dir_for_each_os(tmp_path: Path):
         assert candidate_dirs(spec, "macos", {}, tmp_path)
         assert candidate_dirs(spec, "windows", {}, tmp_path)
     assert candidate_dirs(SPEC_BY_ID["chrome-canary"], "linux", {}, tmp_path) == []
+    assert candidate_dirs(SPEC_BY_ID["arc"], "linux", {}, tmp_path) == []  # no Linux Arc
+
+
+def test_new_browsers_candidate_dirs_per_os(tmp_path: Path):
+    local = tmp_path / "L"
+    roaming = tmp_path / "R"
+    win = {"LOCALAPPDATA": str(local), "APPDATA": str(roaming)}
+    app_support = tmp_path / "Library/Application Support"
+    assert candidate_dirs(SPEC_BY_ID["vivaldi"], "linux", {}, tmp_path) == [
+        tmp_path / ".config/vivaldi"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["vivaldi"], "macos", {}, tmp_path) == [app_support / "Vivaldi"]
+    assert candidate_dirs(SPEC_BY_ID["vivaldi"], "windows", win, tmp_path) == [
+        local / "Vivaldi/User Data"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["opera"], "linux", {}, tmp_path) == [
+        tmp_path / ".config/opera"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["opera"], "macos", {}, tmp_path) == [
+        app_support / "com.operasoftware.Opera"
+    ]
+    # Opera's Windows user data is in Roaming AppData, not LocalAppData
+    assert candidate_dirs(SPEC_BY_ID["opera"], "windows", win, tmp_path) == [
+        roaming / "Opera Software/Opera Stable"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["opera"], "windows", {}, tmp_path) == [
+        tmp_path / "AppData/Roaming/Opera Software/Opera Stable"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["arc"], "macos", {}, tmp_path) == [
+        app_support / "Arc/User Data"
+    ]
+    assert candidate_dirs(SPEC_BY_ID["arc"], "windows", win, tmp_path) == [
+        local / "Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data"
+    ]
+
+
+def test_new_browsers_profile_layout_matches_chrome(tmp_path: Path):
+    # Default/Profile dirs holding Local Extension Settings/<id> and a cookie
+    # database at Network/Cookies or Cookies, as in Chrome (Opera since v102).
+    for bid in ("vivaldi", "opera", "arc"):
+        ud = tmp_path / bid
+        b = Browser(SPEC_BY_ID[bid], ud)
+        (ud / "Default/Network").mkdir(parents=True)
+        (ud / "Default/Network/Cookies").write_text("")
+        store = ud / "Default/Local Extension Settings" / EXT_ID
+        store.mkdir(parents=True)
+        assert b.store_path("Default") == store
+        assert b.cookies_path("Default") == ud / "Default/Network/Cookies"
+        (ud / "Profile 1").mkdir(parents=True)
+        (ud / "Profile 1/Cookies").write_text("")
+        assert b.cookies_path("Profile 1") == ud / "Profile 1/Cookies"
 
 
 # ---- executables and launch commands
@@ -173,6 +237,55 @@ def test_find_executable_windows_program_files(tmp_path: Path):
     exe.parent.mkdir(parents=True)
     exe.write_text("")
     assert find_executable(b, "windows", {"PROGRAMFILES": str(tmp_path / "PF")}) == str(exe)
+
+
+def test_find_executable_windows_new_browsers(tmp_path: Path):
+    pf = tmp_path / "PF"
+    local = tmp_path / "L"
+    vivaldi = pf / "Vivaldi/Application/vivaldi.exe"
+    vivaldi.parent.mkdir(parents=True)
+    vivaldi.write_text("")
+    assert find_executable(
+        Browser(SPEC_BY_ID["vivaldi"], tmp_path), "windows", {"PROGRAMFILES": str(pf)}
+    ) == str(vivaldi)
+    opera = local / "Programs/Opera/opera.exe"  # the default per-user install
+    opera.parent.mkdir(parents=True)
+    opera.write_text("")
+    assert find_executable(
+        Browser(SPEC_BY_ID["opera"], tmp_path), "windows", {"LOCALAPPDATA": str(local)}
+    ) == str(opera)
+    arc = local / "Microsoft/WindowsApps/Arc.exe"  # the MSIX execution alias
+    arc.parent.mkdir(parents=True)
+    arc.write_text("")
+    assert find_executable(
+        Browser(SPEC_BY_ID["arc"], tmp_path), "windows", {"LOCALAPPDATA": str(local)}
+    ) == str(arc)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="PATH lookup needs PATHEXT on Windows")
+def test_find_executable_linux_new_browsers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    for name in ("vivaldi-stable", "opera"):
+        exe = fake / name
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fake))
+    assert find_executable(Browser(SPEC_BY_ID["vivaldi"], tmp_path), "linux", {}) == str(
+        fake / "vivaldi-stable"
+    )
+    assert find_executable(Browser(SPEC_BY_ID["opera"], tmp_path), "linux", {}) == str(
+        fake / "opera"
+    )
+    assert find_executable(Browser(SPEC_BY_ID["arc"], tmp_path), "linux", {}) is None
+
+
+def test_looks_like_main_browser_new_browsers():
+    assert looks_like_main_browser("Vivaldi", "/usr/bin/vivaldi", ["vivaldi"])
+    assert looks_like_main_browser("Opera", "/usr/bin/opera", ["opera"])
+    assert looks_like_main_browser("Arc", "/Applications/Arc.app/Contents/MacOS/Arc", ["Arc"])
+    helper = ["vivaldi", "--type=gpu-process"]
+    assert not looks_like_main_browser("Vivaldi", "/usr/bin/vivaldi", helper)
 
 
 def test_launch_command_default_and_custom_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

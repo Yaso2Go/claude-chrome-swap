@@ -42,7 +42,7 @@ class ProcessController(Protocol):
     ) -> None: ...
 
 
-BROWSER_MARKERS = ("chrome", "chromium", "brave", "edge")
+BROWSER_MARKERS = ("chrome", "chromium", "brave", "edge", "vivaldi", "opera", "arc")
 
 
 def parse_singleton_lock(target: str) -> int | None:
