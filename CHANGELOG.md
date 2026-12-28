@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Vivaldi, Opera and Arc as supported browsers on the platforms each ships on
   (Arc has no Linux build). Opera's Windows user data is read from the Roaming
   `%APPDATA%` folder, where Opera keeps it, instead of LocalAppData.
+- Troubleshooting page (`TROUBLESHOOTING.md`), linked from the README: the cases people hit,
+  each with the `ccswap doctor` output that shows it and the fix (signed out after a first
+  switch, Chrome not reopening or reopening without the last session, a desktop prompt that
+  does not appear, and which of several profiles ccswap manages).
 
 ## [0.1.2] - 2026-12-15
 

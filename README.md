@@ -162,6 +162,22 @@ Windows, Opera's user data lives in `%APPDATA%` (Roaming) rather than
 Linux is the platform it was proven on. macOS and Windows are covered by unit tests
 and CI but have had far less real-world use: bug reports are very welcome.
 
+## Troubleshooting
+
+Start with `ccswap doctor`. The cases people hit, each with the `ccswap
+doctor` output that shows it and the fix, are collected in
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md):
+
+- Claude in Chrome shows signed out after a switch (first use of that account
+  in this profile: sign in to claude.ai and the extension once).
+- Chrome did not reopen, or reopened without the last session.
+- The desktop prompt does not appear (no notification daemon, headless
+  session).
+- Several Chrome profiles: which ones ccswap manages (`ccswap profiles`).
+
+If you hit something not on that list, open an issue with `ccswap doctor`
+output (it contains no tokens or cookies).
+
 ## FAQ
 
 **Why does Chrome restart?**
