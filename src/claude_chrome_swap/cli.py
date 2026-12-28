@@ -115,7 +115,7 @@ def _finish(res: Any, as_json: bool = False, reporter: Any = None) -> int:
     close = getattr(reporter, "close", None)
     if close is not None:
         close()  # stop the live steps first, or the result line makes them redraw
-    ok = res.status in (Status.SWITCHED, Status.UP_TO_DATE, Status.NO_ACCOUNT)
+    ok = res.status in (Status.SWITCHED, Status.UP_TO_DATE, Status.NO_ACCOUNT, Status.DEFERRED)
     if as_json:
         ui.out_json(
             {
